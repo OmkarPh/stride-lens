@@ -1,41 +1,57 @@
-# GPX Flyover
+<p align="center">
+  <img src="public/app-icon.png" width="100" height="100" alt="GPX Flyover Icon" style="border-radius: 22px; box-shadow: 0 4px 14px rgba(0,0,0,0.15);" />
+</p>
 
-Turn a GPX track into a 3D flyover video with live stat overlays, entirely in the browser.
-It uses MapLibre GL JS terrain, OpenFreeMap and Mapterhorn terrain tiles, and WebCodecs + Mediabunny export to MP4.
+<h1 align="center">GPX Flyover</h1>
 
-## Run
+<p align="center">
+  Turn any GPX track into a 3D flyover video with dynamic telemetry overlays, entirely in the browser. Zero server required.
+</p>
+
+---
+
+Powered by MapLibre GL JS 3D terrain, high-resolution satellite imagery, Mapterhorn & AWS Terrarium DEM tiles, and client-side WebCodecs + Mediabunny MP4 video export.
+
+## Features
+
+- 🚁 **Strava-Style Cinematic Flight:** Vertical top-down sky descent easing into a forward chase camera tracking the runner.
+- 🛰️ **3D Terrain & Satellite Imagery:** Sub-meter satellite textures overlaid with dynamic hillshading and elevation exaggeration.
+- ⏱️ **Telemetry Overlays (HUD):** Smoothed pace, distance, elevation profile sparkline, grade, heart rate, and elapsed time.
+- 🌓 **Dark & Light Mode:** Modern dark UI with automatic system preference detection and an instant header theme toggle.
+- 🎬 **Frame-Exact MP4 Export:** 1080p / 720p 60/30 fps client-side WebCodecs H.264 export matching the preview frame for frame.
+- 🔒 **100% Private:** GPX coordinates and user data remain strictly in browser memory and are never uploaded to any server.
+
+## Quick Start
 
 ```sh
-npm install        # uses the configured (corporate) npm registry; see docs/BUGS.md#b1
-npm run dev        # http://localhost:5173
-npm test           # vitest: track pipeline, timeline, formatting, line of sight
+npm install        # install dependencies
+npm run dev        # start local dev server at http://localhost:5173
+npm test           # run vitest test suite
 npm run build      # typecheck + production build
 ```
 
-Needs a Chromium-based browser (WebCodecs H.264 encode).
+*Requires a Chromium-based browser (Chrome, Edge, Brave, Arc) supporting WebCodecs H.264 encode for video export.*
 
-## Using it
+## Using It
 
-Open a `.gpx` file (or drop one anywhere), or pick a sample. In the sidebar you can choose the video
-format, length (default 25 s), timing (Steady / Real pace), map style, tilt, distance, terrain
-exaggeration and overlays. **Export** renders a Full HD or 720p MP4 that matches the preview frame for frame.
+Open a `.gpx` file (or drag and drop one anywhere on the window), or select a preloaded sample route. In the sidebar you can customize:
+- **Format:** 9:16 (Stories/Reels/Shorts), 16:9 (Landscape), 1:1 (Square), 4:5 (Feed).
+- **Video duration:** Default 28 s (10–90 s with 1 s precision).
+- **Timing:** Steady (distance-paced) vs. Real pace (time-paced).
+- **Camera & Map:** Satellite vs. Outdoor vector map, Cinematic vs. Chase camera, Tilt angle, Distance scale (default 1.10×), and Terrain exaggeration.
+- **Overlays:** Title, visible stat cards (up to 6), elevation profile toggle, units (metric/imperial), font, card background opacity, and 8 accent color themes.
 
-## Docs
+Click **Export** to render a Full HD MP4 video with a 3-second overview outro showing your final activity stats.
 
-Read these before changing behaviour:
+## Documentation
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): data flow, module map, units
-- [docs/DECISIONS.md](docs/DECISIONS.md): design decisions and why (D1–D24); code comments reference these as `D<n>`
-- [docs/BUGS.md](docs/BUGS.md): bugs, root causes and fixes (B1–B18), testing gotchas, known issues
-
-The original product plan is [`GPX Flyover — build plan.html`](<GPX Flyover — build plan.html>).
-
-## Status
-
-- Done: polished web version (phases 1–4 of the plan).
-- Next: Capacitor Android and iOS shells, on-device performance, overlay layout editor and presets.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): Data flow, pipeline architecture, and module map.
+- [docs/DECISIONS.md](docs/DECISIONS.md): Architectural decisions and rationale (`D1`–`D24`).
+- [docs/THEME.md](docs/THEME.md): Color theme tokens, dark/light mode specs, and icon asset guide.
+- [docs/ROADMAP.md](docs/ROADMAP.md): Product roadmap, music/soundtrack presets, and Strava comparison.
+- [docs/BUGS.md](docs/BUGS.md): Bug post-mortems, root causes, and resolved fixes (`B1`–`B18`).
+- [`GPX Flyover — build plan.html`](<GPX Flyover — build plan.html>): The original product specification and interactive design plan.
 
 ## Samples
 
-`public/samples/` holds public trail and coast routes (WTFPL) and `personal/` activities. Personal
-tracks include exact start and end points; see [D19](docs/DECISIONS.md#d19) before publishing the repo.
+`public/samples/` contains public trail and coast routes (WTFPL) and `personal/` activities. Personal tracks include exact GPS coordinates; see [D19](docs/DECISIONS.md#d19) before publishing.
