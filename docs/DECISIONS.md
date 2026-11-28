@@ -1,0 +1,290 @@
+# Design decisions
+
+Each entry records **what** we do, **why**, and **what we tried or rejected**. Code that depends on a
+decision links back here with a comment like `// D8`. When you change one of these, update its entry
+rather than adding a contradicting one. Mark superseded text as such.
+
+Index: [D1 Pure frames](#d1) · [D2 Stack](#d2) · [D3 Resampling](#d3) · [D4 Elevation source](#d4) ·
+[D5 Untimed routes](#d5) · [D6 Chase camera](#d6) · [D7 Half-size map](#d7) · [D8 Route progress](#d8) ·
+[D9 Export loop](#d9) · [D10 Canvas overlays](#d10) · [D11 Dot as layer](#d11) · [D12 Intro/outro](#d12) ·
+[D13 Auto exaggeration](#d13) · [D14 Display pace](#d14) · [D15 Stop detection](#d15) ·
+[D16 Line of sight](#d16) · [D17 State & prefs](#d17) · [D18 Worker split](#d18) · [D19 Samples & privacy](#d19) ·
+[D20 Activity names](#d20) · [D21 Stat definitions](#d21) · [D22 Satellite look](#d22) · [D23 Terrain source](#d23) · [D24 Sky & fog](#d24)
+
+---
+
+<a id="d1"></a>
+## D1. Every frame is a pure function of its frame index
+
+- **What:** `buildTimeline` precomputes a `FrameState` for every video frame: camera position and
+  target, dot position, route progress and stats. Preview and export only *apply* frames.
+- **Why:** the export must match the preview exactly, and export runs slower than real time (it waits
+  for tiles). Nothing may depend on wall-clock time, previous frames or animation easing. MapLibre
+  `easeTo`/`flyTo` are never used, only `jumpTo` (`applyFrame.ts`).
+- **Consequence:** any "held" or "smoothed" display value must be derived from the frame index. For
+  example, the 2 Hz pace hold samples frame `k − k % 15`, not "last displayed value" ([D14](#d14)).
+
+<a id="d2"></a>
+## D2. Stack: browser only, free tile sources, WebCodecs
+
+- MapLibre GL JS 5 with the OpenFreeMap "liberty" vector style. No API key; tiles are cacheable for years.
+- Terrain: Mapterhorn Terrarium tiles, with AWS `elevation-tiles-prod` as the fallback ([D23](#d23)).
+  MapLibre and our own planning sampler use the same source.
+- Satellite: EOX Sentinel-2 cloudless (`s2cloudless_3857`). CORS was verified to work, which is
+  required because the canvas is read back for export.
+- Encoding: WebCodecs H.264 through Mediabunny (`CanvasSource` → MP4 `BufferTarget`, `fastStart: 'in-memory'`).
+- Fonts are bundled with `@fontsource/*` (Inter, Archivo, Oswald). Canvas text needs the fonts loaded
+  before drawing, and there's no CDN dependency at export time.
+- Attribution required by OSM, OpenFreeMap and EOX is drawn into the video by the overlay renderer
+  (the MapLibre attribution control is off).
+
+<a id="d3"></a>
+## D3. Resample tracks onto a uniform grid; distance from raw points
+
+- **What:** after cleaning, tracks are resampled every 1 s (timed) or every 10 m (untimed), and every
+  stat array shares that index.
+- **Why:** smoothing windows and stats become simple index windows, and frame → sample lookup is a
+  `fractionalIndex` on a monotonic array.
+- **Distance:** `dist` is the raw point-to-point cumulative distance, interpolated, *not* recomputed
+  from the smoothed positions. Smoothing cuts the corners of switchbacks: the Squamish loop read 11.6 km
+  instead of 12.7 km ([B5](BUGS.md#b5)).
+- **Smoothing:** positions get a light 3-sample moving average. Elevation gets median-5 plus MA-15
+  (MA-5 untimed). All filters are centered, so they're zero-phase and add no lag.
+
+<a id="d4"></a>
+## D4. Elevation: trust GPX unless it disagrees with the DEM
+
+- GPX elevation is used if it's present and has no jumps over 100 m between points.
+- It's then compared with the DEM at about 200 points. If the median offset is over 40 m, we use DEM
+  elevation instead. This catches ellipsoid heights and bad barometers: the Chennai run reported
+  −112 m at sea level ([B9](BUGS.md#b9)).
+- `Track.elevationSource` records the choice, and the Sidebar shows "elevation from terrain data".
+
+<a id="d5"></a>
+## D5. Untimed routes get synthetic time from a planned pace
+
+- Planned routes (no `<time>`) get timestamps from `plannedPaceSecPerKm` (default 6:00/km, slider in
+  the Sidebar, shown only for untimed tracks).
+- The pace/speed/time cards are labelled "· PLAN" so assumed numbers never look measured.
+- Changing the pace reloads the track (time is baked in during `buildTrack`). Other settings only replan.
+- Possible improvement: grade-adjusted pace (Tobler/Naismith) instead of a constant pace.
+
+<a id="d6"></a>
+## D6. Chase camera: calm path, look-ahead heading, clearance-only lift
+
+All in `buildTimeline` (`src/core/timeline/build.ts`):
+
+- **Calm path:** the route is resampled every 25 m and smoothed twice with a moving average of
+  clamp(3% of length, 200–1500 m). The camera follows this path, not the jittery track.
+- **Heading:** toward the path point 400 m ahead (or from 400 m behind near the end), unwrapped, then
+  passed twice through a zero-phase exponential filter (~0.9 s). This avoids camera swings on switchbacks.
+- **Target:** the dot blended 70/30 with the point 150 m ahead, so the runner sits slightly low in frame.
+  The target altitude is the DEM × exaggeration (rendered height).
+- **Distance:** `D = clamp(bbox diagonal × 0.25, 1200, 4000) × distanceScale`. The camera sits `D·sin(pitch)`
+  behind and `D·cos(pitch)` above the smoothed target height.
+- **Altitude:** baseline = smoothed target height + `D·cos(pitch)`. Only the *extra* lift needed (terrain
+  clearance of 150 m under the camera, plus line of sight, see [D16](#d16)) is passed through a ±1.5 s
+  running max and two moving averages. The camera therefore rises before a ridge instead of popping up.
+  *Rejected:* smoothing the full altitude. It raised the whole flight and flattened the tilt to about
+  50° ([B6](BUGS.md#b6)).
+- **MapLibre:** `centerClampedToGround: false` and `calculateCameraOptionsFromTo(camera, alt, target, tAlt)`
+  give exact camera placement. MapLibre's default clamps the centre to the terrain surface, which
+  fights the planner.
+
+<a id="d7"></a>
+## D7. The map renders at half the output size in CSS pixels
+
+- **What:** `MAP_CSS_SCALE = 0.5`. A 1080×1920 video uses a 540×960 CSS-pixel map with
+  `pixelRatio 2`. The preview CSS-scales that element to fit and sets `pixelRatio = scale × dpr`.
+- **Why:** MapLibre picks tile zoom by CSS size. Half size means one zoom level lower, so about 4× fewer
+  tiles per frame (faster export, less network). Labels and line widths also stay legible when the video
+  is watched on a phone. At full CSS size, labels were tiny.
+- Export sets `pixelRatio = preset.scale / MAP_CSS_SCALE` (2 for 1080p, 1.33 for 720p) and restores it afterwards.
+
+<a id="d8"></a>
+## D8. Route progress = segmented features + feature-state (not `line-gradient`)
+
+- **What:** `setRoute` splits the route into K ≤ 3000 equal-distance LineString features (about 8 m
+  each, `id = k`). The "done" layer's opacity is `feature-state.done`. `setRouteProgress` only touches
+  segments whose state changed.
+- **Why:** the first version animated `line-gradient` with `setPaintProperty` each frame. That forces
+  MapLibre to rebuild line buckets, costing **about 300 ms per frame** during export ([B12](BUGS.md#b12)).
+  Feature-state only updates paint data. Export went to about 14 ms per frame.
+- Layers, bottom to top: `route-casing` (dark blur), `route-ahead` (white), `route-done` (accent), `dot-halo`, `dot`.
+
+<a id="d9"></a>
+## D9. Export reuses the warm preview map
+
+- **What:** `ExportDialog` takes the live map from `previewMap.ts`, raises its pixel ratio ([D7](#d7)) and
+  runs `exportVideo`. The Stage render loop pauses while `exporting` is true.
+- **Warm-up:** first visits every 15th frame and waits for `idle`, so tiles are cached (the first 20% of
+  the progress bar). Then, per frame: `applyFrame` → `waitForIdle` (10 s timeout, so a missing tile
+  never hangs export) → draw map canvas → draw overlays → `video.add`.
+- **Why not an offscreen map:** a fresh map starts with a cold tile cache and pays the style, sprite and
+  glyph load again. Reuse cut warm-up to about 2 s.
+- **Result:** a 25 s 1080p export takes about 13 s (warm-up 2.3 s + about 14 ms per frame), down from about 3.5 min.
+- `preserveDrawingBuffer: true` is required so `drawImage(map.getCanvas())` reads a complete frame.
+
+<a id="d10"></a>
+## D10. Overlays are drawn on a canvas, not with DOM/CSS
+
+- The same `drawOverlays(ctx, …)` paints the preview overlay canvas and each export frame, so what
+  you see is what you export.
+- Numbers use fixed-width digit layout (`drawTabular`) so cards don't jitter as values change. `fitFont`
+  shrinks text to fit cards. The elevation profile `Path2D` is cached per track and size.
+- Auto layout (`placeWidgets`): portrait puts 3 columns of cards plus the profile at the bottom;
+  landscape puts up to 4 per row with the profile on the right. A drag/resize editor is a later phase.
+
+<a id="d11"></a>
+## D11. The moving dot is a GeoJSON circle layer, not `maplibregl.Marker`
+
+DOM markers aren't part of the WebGL canvas, so they'd be missing from the exported video.
+
+<a id="d12"></a>
+## D12. Intro and outro: overview shots
+
+- 2 s intro and 2 s outro (`INTRO_S`, `OUTRO_S`).
+- The overview camera is at 45° pitch, at `D0 = max(1.6·D, 1.05·extent / (2·tan(vfov/2)·min(1, aspect)))`,
+  so the whole route fits the narrow side of the frame.
+- The intro eases (cubic) from the overview into the chase camera. The outro eases back out while
+  orbiting 30°.
+- *Superseded:* `fitBounds` and then `cameraForBounds − 0.7 zoom`. Pitched bounds fitting either sat too
+  close or about 11 km out, with the route invisible ([B4](BUGS.md#b4), [B7](BUGS.md#b7)).
+
+<a id="d13"></a>
+## D13. Auto terrain exaggeration
+
+Relief under 80 m → 2×; under 300 m → 1.6×; otherwise 1.3×. Flat routes need more to read as 3D; hilly
+routes need less, or slopes hide the route ([D16](#d16)). The user can override with 1–3× (slider).
+
+<a id="d14"></a>
+## D14. Pace and speed cards show smoothed, video-scaled, 2 Hz values
+
+GPS pace changes by 30–60 s/km from second to second, and a 25 s video skips several seconds of
+activity per frame, so a raw pace card flickers every frame.
+
+1. **`Track.paceSpeed`** (`displaySpeed` in `pipeline.ts`): distance over *moving* time across a centered
+   window of ±200 m (at least ±20 s), then an MA-31. Distance accumulated during stops (GPS drift) is
+   excluded. During a stop the value is 0 and the card shows `--:--`.
+2. **Video scaling** (`paceForVideo` in `build.ts`): the window grows to ± the route metres covered per
+   second of video. A 10 km run in 21 s uses about ±475 m, so the card shows the trend, not every surge.
+3. **2 Hz hold:** the value updates every 15 frames, like a watch. It's sampled at `k − k % 15`, so it
+   stays a pure function of the frame index ([D1](#d1)).
+
+Result on the Chennai run (7:57 average moving pace): 7:37–8:25 with about 6 s change per update,
+versus 6:52–10:23 with jumps up to about 17 min/km before.
+
+`Track.speed` (about 10 s, net displacement) is still used for stop detection ([D15](#d15)).
+
+<a id="d15"></a>
+## D15. Stop detection uses net displacement, not path length
+
+`Track.speed` = haversine distance between *smoothed* positions ±5 samples apart / Δt. Stops are runs
+below 0.5 m/s lasting more than 10 s. Path length (cumulative raw distance) fails because GPS jitter while
+standing still zig-zags at about 1–2 m/s, so stops were never detected. A unit test with ±1.5 m jitter
+caught this ([B14](BUGS.md#b14)).
+
+<a id="d16"></a>
+## D16. Line-of-sight lift keeps the runner visible over terrain
+
+- **What:** for every frame, `sightlineAltitude` samples the ground at 32 points from the dot (and from the
+  route point 100 m ahead) to the camera. For a sample at fraction u, the sightline height is
+  `oAlt + u·(camAlt − oAlt)`, so the camera needs `camAlt ≥ oAlt + (g + margin − oAlt)/u`. The margin is 25 m,
+  ramping in over the first 25% so the ground right next to the dot doesn't demand absurd heights. The
+  result feeds the same "extra lift" smoothing as terrain clearance ([D6](#d6)). It's capped at
+  `tAlt + 4D`.
+- **Why:** on descents away from the camera, the slope behind the runner rises toward the camera. When
+  the exaggerated grade is steeper than the camera's elevation angle (90° − pitch, so 28° at 62°), the
+  hill hides the route ([B15](BUGS.md#b15)).
+- **Trade-off:** raising the camera makes the view more top-down. On Karjat, the median effective tilt
+  drops 61°→56° at 1.3× and 60°→39° at 3×. Moving the camera closer wouldn't help, because the
+  blocker is usually the slope right behind the dot. Rotating the camera sideways onto the downhill
+  side could keep the tilt and is a possible future improvement.
+
+<a id="d17"></a>
+## D17. State, settings and persistence
+
+- Zustand store (`src/state/store.ts`). `Settings` and `Layout` are zod schemas. Invalid or old saved prefs fall
+  back to defaults, so a schema change never breaks startup.
+- Prefs (settings + layout) persist to IndexedDB with idb-keyval, key `flyover:prefs`. Note that a
+  browser profile used for testing keeps old prefs. The last file isn't persisted.
+- Replanning is debounced by 120 ms and sequenced (`planSeq`), so stale worker results are dropped. The
+  current frame keeps its fractional position when the frame count changes.
+- Defaults: 25 s, distance mode ("Steady"), pitch 62°, distance 1×, exaggeration auto, outdoor style, 9:16.
+
+<a id="d18"></a>
+## D18. Worker split
+
+- `parseGpx` runs on the main thread because `DOMParser` isn't available in workers. It outputs flat typed
+  arrays (`toRawArrays`) for cheap transfer.
+- The comlink worker (`track.worker.ts`) creates the DEM sampler for the bbox (Terrarium, zoom ≤ 12,
+  ≤ 64 tiles, decoded via OffscreenCanvas), builds the `Track` and keeps it. Replans send only settings.
+
+<a id="d19"></a>
+## D19. Samples and privacy
+
+- `public/samples/*.gpx` are public trail and coast routes (WTFPL, see the license file).
+- `public/samples/personal/*.gpx` are the user's own activities. They're committed by explicit choice
+  (2026-11-27). They include exact start and end points, which can reveal home locations. Trim the ends
+  or remove them before pushing anywhere public.
+- The sample list lives in `src/ui/samples.ts` (grouped: Personal, Trail & coast).
+
+<a id="d20"></a>
+## D20. Friendly activity names
+
+Device exports such as `20260802_171348.gpx` or generic track names become
+"Evening activity · Aug 2, 2026" (`prettyName` in `parse.ts`), using the first timestamp's local time of day.
+
+<a id="d21"></a>
+## D21. Stat definitions
+
+- **Spikes:** points implying more than 60 m/s, or duplicate timestamps, are dropped before resampling.
+- **Grade:** elevation change over ±50 m of distance (only if the span is over 20 m), then MA-5.
+- **Climb (gain):** 3 m hysteresis, so elevation noise doesn't accumulate.
+- **Moving time:** elapsed time minus stops ([D15](#d15)).
+- **Grade display:** never shows "−0.0".
+- **Heart rate:** MA-3, from `<hr>` / `gpxtpx:hr` or any element whose local name is `hr` (Garmin `ns3:hr`).
+
+<a id="d22"></a>
+## D22. Satellite view: hillshade on top of the imagery
+
+- **Problem:** satellite terrain looked flat and blurry. EOX Sentinel-2 cloudless is 10 m/px (native
+  about z14, `maxzoom: 14`), while the chase camera renders at about z15–16, so imagery is upscaled 2–4×.
+  It also had no relief shading, unlike the outdoor style.
+- **What:** in satellite mode, a hillshade layer (exaggeration 0.35, black and white) is drawn over the
+  imagery, below roads and labels. The imagery gets `raster-contrast 0.15` and `raster-saturation 0.1`.
+- **Rejected / future:** sharper imagery needs a sub-metre source (Esri World Imagery, MapTiler,
+  Mapbox). Those need an API key or have terms that restrict this use, so it's a product decision.
+  Pulling the camera back (Distance slider) also reduces upscaling.
+
+<a id="d23"></a>
+## D23. Terrain source: Mapterhorn, with the best zoom available per track
+
+- **Problem:** AWS (Mapzen) terrain tiles are mostly SRTM 30 m outside the US and EU, and at chase zoom
+  they look smooth and blobby. Ridges and gullies are lost.
+- **What:** terrain and hillshade use [Mapterhorn](https://mapterhorn.com) (`tiles.mapterhorn.com/{z}/{x}/{y}.webp`,
+  Terrarium-encoded, 512 px, CORS `*`, no key). It covers the world with Copernicus GLO-30 up to z12,
+  plus 0.25–10 m national data at z13–17 where available (much of Europe, the USA, Canada, Japan and NZ).
+  Outside those areas, z13+ returns 404.
+- **Per-track zoom:** the worker (`chooseDem`, `src/core/dem/sources.ts`) sends HEAD requests for the
+  bbox centre and four corners at z12–`DEM_ZOOM_CAP` (14), all in parallel. It picks the highest
+  zoom where every probe exists at that level and all lower ones. The result (`LoadInfo.dem`) is applied
+  to the map with `setDemSource`, which re-creates the `dem` and `dem-hs` sources and the hillshade layer,
+  because MapLibre can't change a source's tiles in place.
+- **Fallback:** if Mapterhorn z12 isn't reachable, or the sampler loads 0 tiles, we use AWS (256 px,
+  maxzoom 15). The attribution drawn into the video follows the provider (`DemProvider.attribution`).
+- **Results:** Diamond Head (z14) shows clearly sharper crater ridges than AWS. Squamish and Finlayson
+  get z14. Karjat and other India tracks stay at z12 (GLO-30). That's only slightly smoother than AWS,
+  because no better open DEM exists there.
+- **Rejected:** capping at z15–17 (each level quadruples the tiles per frame, and z14 is already about
+  5 m/px at 512 px). We also tried `hillshade-method: 'igor'` (MapLibre 5.6), which made no visible difference.
+
+<a id="d24"></a>
+## D24. Sky and fog: fog only at the horizon
+
+- **Problem:** the top half of every video had a whitish haze. MapLibre's distance fog (`fog-ground-blend: 0.35`,
+  `horizon-fog-blend: 0.6`, pale `fog-color`) blended terrain toward white from about a third of the way to the horizon.
+- **What:** `fog-ground-blend: 1` (fog only right at the horizon) and `horizon-fog-blend: 0.1`. The sky gradient
+  stays, so the horizon is still soft and doesn't show a hard edge.
+- **Trade-off:** distant terrain is a little less "atmospheric", but the route and terrain read much more clearly.
+

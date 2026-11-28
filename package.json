@@ -1,0 +1,41 @@
+{
+  "name": "gpx-flyover",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/archivo": "5.2.8",
+    "@fontsource/inter": "5.2.8",
+    "@fontsource/oswald": "5.2.8",
+    "@tmcw/togeojson": "7.1.1",
+    "@turf/bbox": "7.2.0",
+    "@turf/bearing": "7.2.0",
+    "@turf/destination": "7.2.0",
+    "@turf/distance": "7.2.0",
+    "comlink": "4.4.2",
+    "idb-keyval": "6.2.2",
+    "maplibre-gl": "5.6.0",
+    "mediabunny": "1.65.2",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "zod": "3.25.67",
+    "zustand": "5.0.5"
+  },
+  "devDependencies": {
+    "@types/geojson": "7946.0.16",
+    "@types/react": "19.1.8",
+    "@types/react-dom": "19.1.6",
+    "@vitejs/plugin-react": "4.5.2",
+    "playwright": "^1.65.1",
+    "typescript": "5.8.3",
+    "vite": "6.3.5",
+    "vitest": "3.2.4"
+  }
+}

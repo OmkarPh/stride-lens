@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GPX Flyover — build plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #F3F6F5;
+  --surface: #FFFFFF;
+  --ink: #17262B;
+  --ink-soft: #4A5C61;
+  --rule: #D3DDDB;
+  --contour: #9FB7AE;
+  --route: #2C55D0;
+  --earth: #8A5A2B;
+  --code-bg: #E8EEEC;
+  --warn-bg: #FFF4DC;
+  --warn-ink: #6B4A00;
+  --ok-bg: #E3F1E8;
+  --ok-ink: #1F5133;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101719;
+    --surface: #172124;
+    --ink: #E2EBE9;
+    --ink-soft: #A3B4B2;
+    --rule: #2B3A3D;
+    --contour: #3E5A55;
+    --route: #7FA0FF;
+    --earth: #D6A26A;
+    --code-bg: #1C282B;
+    --warn-bg: #3A2F14;
+    --warn-ink: #F3D58E;
+    --ok-bg: #173226;
+    --ok-ink: #A6DDBA;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101719;
+  --surface: #172124;
+  --ink: #E2EBE9;
+  --ink-soft: #A3B4B2;
+  --rule: #2B3A3D;
+  --contour: #3E5A55;
+  --route: #7FA0FF;
+  --earth: #D6A26A;
+  --code-bg: #1C282B;
+  --warn-bg: #3A2F14;
+  --warn-ink: #F3D58E;
+  --ok-bg: #173226;
+  --ok-ink: #A6DDBA;
+  color-scheme: dark;
+}
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 16px); scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+*, *::before, *::after { box-sizing: inherit; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-size: 1.0625rem;
+  line-height: 1.62;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+h1, h2, h3, h4, .sans { font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; }
+h1 { font-weight: 800; font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.02; letter-spacing: -0.02em; margin: 0 0 0.6rem; }
+h2 { font-weight: 700; font-size: 1.75rem; line-height: 1.15; margin: 3.5rem 0 1rem; padding-top: 1.25rem; border-top: 2px solid var(--ink); }
+h3 { font-weight: 600; font-size: 1.25rem; margin: 2.25rem 0 0.6rem; }
+h4 { font-weight: 600; font-size: 1.02rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 72ch; }
+a { color: var(--route); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--route); outline-offset: 2px; border-radius: 2px; }
+code { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 0.86em; background: var(--code-bg); padding: 0.08em 0.32em; border-radius: 4px; }
+pre { margin: 1rem 0 1.4rem; background: var(--code-bg); border-radius: 8px; overflow-x: auto; padding: 1rem 1.1rem; max-width: 100%; }
+pre code { background: none; padding: 0; font-size: 0.82rem; line-height: 1.55; white-space: pre; display: block; }
+.code-cap { font-family: "Archivo", sans-serif; font-size: 0.8rem; color: var(--ink-soft); margin: 1.2rem 0 -0.6rem; }
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 3rem; max-width: 1180px; margin: 0 auto; padding: 0 1.5rem 5rem; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; max-height: 100vh; overflow-y: auto; padding: 2rem 0 2rem; font-family: "Archivo", sans-serif; font-size: 0.9rem; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; }
+nav.toc li { margin: 0; }
+nav.toc a { display: block; padding: 0.28rem 0 0.28rem 0.8rem; color: var(--ink-soft); text-decoration: none; border-left: 2px solid var(--rule); }
+nav.toc a:hover { color: var(--ink); border-left-color: var(--route); }
+nav.toc ol ol a { padding-left: 1.6rem; font-size: 0.84rem; }
+nav.toc .toc-title { font-weight: 700; color: var(--ink); margin-bottom: 0.6rem; }
+main { min-width: 0; padding-top: 2rem; }
+.hero { position: relative; padding: 1.5rem 0 1rem; }
+.hero svg { display: block; width: 100%; height: auto; margin: 1.5rem 0 0.5rem; }
+.lede { font-size: 1.22rem; line-height: 1.5; color: var(--ink-soft); max-width: 60ch; }
+.meta { font-family: "Archivo", sans-serif; font-size: 0.88rem; color: var(--ink-soft); margin-top: 1rem; }
+.table-wrap { overflow-x: auto; margin: 1rem 0 1.6rem; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; min-width: 560px; }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--rule); }
+th { font-family: "Archivo", sans-serif; font-weight: 600; font-size: 0.86rem; color: var(--ink-soft); border-bottom: 2px solid var(--ink); }
+td code { white-space: nowrap; }
+.note, .warn, .ok { border-radius: 8px; padding: 0.9rem 1.1rem; margin: 1.2rem 0; max-width: 76ch; }
+.note { background: var(--surface); border: 1px solid var(--rule); }
+.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.ok { background: var(--ok-bg); color: var(--ok-ink); }
+.note p, .warn p, .ok p { margin: 0.3rem 0; }
+.note strong:first-child, .warn strong:first-child, .ok strong:first-child { font-family: "Archivo", sans-serif; }
+.decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; margin: 1.2rem 0 2rem; }
+.decisions div { background: var(--surface); padding: 1rem 1.1rem; }
+.decisions h4 { margin: 0 0 0.3rem; font-size: 0.95rem; color: var(--ink-soft); font-weight: 600; }
+.decisions p { margin: 0; font-size: 0.98rem; }
+.decisions .pick { font-family: "Archivo", sans-serif; font-weight: 700; font-size: 1.08rem; color: var(--ink); display: block; margin-bottom: 0.2rem; }
+pre.mermaid { background: var(--surface); border: 1px solid var(--rule); text-align: center; }
+dl.gloss { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: 0.2rem 1.4rem; margin: 1rem 0 1.6rem; }
+dl.gloss dt { font-family: "Archivo", sans-serif; font-weight: 600; padding-top: 0.6rem; border-top: 1px solid var(--rule); }
+dl.gloss dd { margin: 0; padding-top: 0.6rem; border-top: 1px solid var(--rule); max-width: 64ch; }
+ol.phases { counter-reset: ph; list-style: none; padding: 0; }
+ol.phases > li { counter-increment: ph; position: relative; padding: 0 0 1.2rem 3rem; border-left: 2px solid var(--rule); margin-left: 1rem; }
+ol.phases > li::before { content: counter(ph, decimal); position: absolute; left: -1rem; top: -0.1rem; width: 2rem; height: 2rem; border-radius: 50%; background: var(--route); color: #fff; font-family: "Archivo", sans-serif; font-weight: 700; display: grid; place-items: center; font-size: 0.95rem; }
+ol.phases > li:last-child { border-left-color: transparent; }
+ol.phases h4 { margin-top: 0; }
+footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-family: "Archivo", sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; padding-bottom: 0; border-bottom: 1px solid var(--rule); }
+  nav.toc ol ol { display: none; }
+  dl.gloss { grid-template-columns: minmax(0, 1fr); }
+  dl.gloss dd { border-top: none; padding-top: 0.1rem; padding-bottom: 0.4rem; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <div class="toc-title">Contents</div>
+  <ol>
+    <li><a href="#summary">Summary and scope</a></li>
+    <li><a href="#prereq">Prerequisites and accounts</a>
+      <ol>
+        <li><a href="#prereq-summary">What you need</a></li>
+        <li><a href="#prereq-tools">Install the tools</a></li>
+        <li><a href="#prereq-phone">Prepare your Android phone</a></li>
+        <li><a href="#prereq-iphone">Prepare your iPhone</a></li>
+        <li><a href="#prereq-apple">Apple ID and signing</a></li>
+        <li><a href="#prereq-data">Check the map sources</a></li>
+        <li><a href="#prereq-gpx">Collect test GPX files</a></li>
+        <li><a href="#prereq-optional">Optional accounts</a></li>
+        <li><a href="#prereq-check">Final checklist</a></li>
+      </ol>
+    </li>
+    <li><a href="#primer">Mobile primer for web developers</a></li>
+    <li><a href="#hld">High-level design</a></li>
+    <li><a href="#stack">Libraries and SDKs</a></li>
+    <li><a href="#lld">Low-level design</a>
+      <ol>
+        <li><a href="#lld-structure">Project structure</a></li>
+        <li><a href="#lld-model">Data model</a></li>
+        <li><a href="#lld-intake">GPX intake</a></li>
+        <li><a href="#lld-track">Track processing</a></li>
+        <li><a href="#lld-timeline">Timeline</a></li>
+        <li><a href="#lld-map">Map setup</a></li>
+        <li><a href="#lld-route">Route and dot</a></li>
+        <li><a href="#lld-camera">Camera system</a></li>
+        <li><a href="#lld-overlays">Overlays</a></li>
+        <li><a href="#lld-preview">Preview loop</a></li>
+        <li><a href="#lld-export">Video export</a></li>
+        <li><a href="#lld-android">Android shell</a></li>
+        <li><a href="#lld-ios">iOS shell</a></li>
+        <li><a href="#lld-save">Saving and sharing</a></li>
+      </ol>
+    </li>
+    <li><a href="#perf">Performance plan</a></li>
+    <li><a href="#licensing">Licensing and attribution</a></li>
+    <li><a href="#devenv">Dev environment</a></li>
+    <li><a href="#phases">Build phases</a></li>
+    <li><a href="#risks">Risks and fallbacks</a></li>
+    <li><a href="#sync">Sync (version 2)</a>
+      <ol>
+        <li><a href="#sync-sources">Which sources, how</a></li>
+        <li><a href="#sync-arch">Sync architecture</a></li>
+        <li><a href="#sync-strava">Strava</a></li>
+        <li><a href="#sync-garmin">Garmin</a></li>
+        <li><a href="#sync-hc">Samsung Health via Health Connect</a></li>
+        <li><a href="#sync-hk">Apple Health</a></li>
+        <li><a href="#sync-setup">Accounts for sync</a></li>
+        <li><a href="#sync-phases">Sync phases</a></li>
+      </ol>
+    </li>
+    <li><a href="#later">Later</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>GPX Flyover<br>build plan</h1>
+  <p class="lede">A free, personal app that takes a GPX file, shared from another app or picked from storage, and turns it into a Strava-style 3D flyover video with customisable live stats.</p>
+  <svg viewBox="0 0 900 220" role="img" aria-label="Topographic contour lines with a route climbing across them">
+    <g fill="none" stroke="var(--contour)" stroke-width="1.4">
+      <path d="M0 190 C120 170 210 196 330 172 S560 120 690 140 S850 178 900 160"/>
+      <path d="M0 168 C110 150 220 170 320 146 S540 92 680 112 S840 150 900 132"/>
+      <path d="M40 150 C140 128 230 146 330 120 S520 66 660 86 S820 124 900 106"/>
+      <path d="M110 136 C200 112 270 122 350 98 S510 44 640 62 S790 98 870 86"/>
+      <path d="M200 124 C260 100 320 102 380 80 S500 28 620 42 S750 74 820 70"/>
+      <path d="M300 108 C340 88 380 82 420 66 S500 24 590 30 S690 52 740 54"/>
+      <path d="M390 90 C420 74 450 64 480 52 S530 30 570 34 S630 44 650 46"/>
+    </g>
+    <path d="M30 200 C120 182 170 176 230 160 S330 150 380 120 S450 70 520 58 S600 64 650 90 S760 120 860 112" fill="none" stroke="var(--route)" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 0"/>
+    <circle cx="520" cy="58" r="8" fill="var(--route)"/>
+    <circle cx="520" cy="58" r="15" fill="none" stroke="var(--route)" stroke-width="2" opacity="0.4"/>
+  </svg>
+  <p class="meta">Owner: Omkar. Status: plan, before prototype. Platforms: Android and iOS. Prepared November 27, 2026.</p>
+</header>
+
+<section id="summary">
+<h2>Summary and scope</h2>
+<p>The app is a <strong>web application wrapped in thin native shells for Android and iOS</strong>. Everything that matters, from GPX processing to the 3D map, the camera, the overlays and the video encoder, runs as TypeScript inside a WebView. That keeps the codebase in the world you already know, lets you develop and debug in desktop Chrome, and confines native work on each platform to two jobs that the web cannot do well on a phone: receiving a file shared from another app, and saving the finished video to the gallery.</p>
+
+<div class="decisions">
+  <div><h4>Map engine</h4><p><span class="pick">MapLibre GL JS 5</span>Open-source WebGL map renderer with 3D terrain, sky and full camera control.</p></div>
+  <div><h4>Map data</h4><p><span class="pick">OpenFreeMap + AWS Terrain Tiles</span>Free, no API key, and allow video use with attribution. Optional EOX satellite.</p></div>
+  <div><h4>Video encoding</h4><p><span class="pick">WebCodecs + Mediabunny</span>Hardware H.264 encoder in the browser, muxed to MP4.</p></div>
+  <div><h4>App shell</h4><p><span class="pick">Capacitor 7 (Android + iOS)</span>Generates the Android Studio and Xcode projects around your web build. One small custom plugin per platform.</p></div>
+  <div><h4>UI</h4><p><span class="pick">React + Vite + TypeScript</span>Editor, settings and library screens. The map itself is driven imperatively.</p></div>
+  <div><h4>Not Mapbox</h4><p><span class="pick">Why</span>Mapbox terms forbid sharing map video online without purchased video rights.</p></div>
+</div>
+
+<h3>Goals</h3>
+<ul>
+  <li>Accept a GPX file from the share sheet on Android and iOS, from “Open with” on Android or “Open in” on iOS, or from an in-app file picker.</li>
+  <li>Show a live 3D preview: terrain, route line, moving dot, smooth chase camera.</li>
+  <li>Overlay live stats: speed or pace, distance, elapsed time, clock time, elevation, elevation gain, grade, heart rate if present, and an elevation profile with a moving marker.</li>
+  <li>Let the user move, resize and style every overlay, choose an aspect ratio (9:16, 16:9, 1:1, 4:5), and save layouts as presets.</li>
+  <li>Export a frame-perfect MP4 (1080p, 30 fps) and save it to the Android gallery or iOS Photos, or share it directly.</li>
+  <li>Cost nothing to run.</li>
+</ul>
+<h3>Non-goals for the first version</h3>
+<ul>
+  <li>Accounts, cloud sync, a backend of any kind.</li>
+  <li>Recording activities. The app consumes GPX, it does not track GPS.</li>
+  <li>Exporting while the app is in the background.</li>
+  <li>Syncing activities from Strava, Garmin, Samsung Health or Apple Health. Planned for version 2; see <a href="#sync">Sync</a>. Version 1 is designed so sync plugs in without changing the flyover engine.</li>
+  <li>A full iOS Share Extension. Registering GPX as a document type covers sharing GPX files; an extension is only needed for unusual source apps (see <a href="#later">Later</a>).</li>
+</ul>
+</section>
+
+<section id="prereq">
+<h2>Prerequisites and accounts</h2>
+
+<h3 id="prereq-summary">What you need</h3>
+<div class="ok"><p><strong>No API keys and no sign-ups are needed for the app itself.</strong> All three map sources (OpenFreeMap, AWS Terrain Tiles, EOX) are used anonymously over plain HTTPS. Every account below is either for your own convenience or for later phases.</p></div>
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Needed?</th><th>Account or key</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Node.js (LTS)</td><td>Required from phase 1</td><td>None</td><td>Free</td></tr>
+<tr><td>Desktop Google Chrome</td><td>Required from phase 1</td><td>None</td><td>Free</td></tr>
+<tr><td>Git</td><td>Required</td><td>None to install</td><td>Free</td></tr>
+<tr><td>Android Studio (bundles SDK and JDK)</td><td>Required from phase 5</td><td>None</td><td>Free</td></tr>
+<tr><td>An Android phone (Android 10 or newer) and a USB data cable</td><td>Required from phase 5</td><td>Your normal Google account on the phone</td><td>You have it</td></tr>
+<tr><td>A Mac with Xcode</td><td>Required for the iOS build (phase 6). iOS apps can only be built on macOS</td><td>Apple ID to download Xcode</td><td>Xcode is free</td></tr>
+<tr><td>An iPhone (iOS 17 or newer) and a cable</td><td>Required from phase 6</td><td>Your Apple ID on the phone</td><td>You have it, or borrow one for testing</td></tr>
+<tr><td>OpenFreeMap tiles</td><td>Required</td><td>None, no key</td><td>Free (donation welcome)</td></tr>
+<tr><td>AWS Terrain Tiles</td><td>Required</td><td>None, no AWS account needed</td><td>Free</td></tr>
+<tr><td>EOX Sentinel-2 cloudless</td><td>Optional satellite style</td><td>None, no key</td><td>Free with attribution</td></tr>
+<tr><td>A source of GPX files (Strava, Garmin Connect, Komoot and so on)</td><td>Required for testing</td><td>Your existing fitness account</td><td>Free tiers are enough</td></tr>
+<tr><td>GitHub</td><td>Recommended</td><td>Free account</td><td>Free</td></tr>
+<tr><td>Cloudflare</td><td>Only if you self-host a backup basemap</td><td>Free account</td><td>Free tier likely enough</td></tr>
+<tr><td>Google Play Console</td><td>Not needed for personal use</td><td>Only to publish publicly</td><td>One-time registration fee</td></tr>
+<tr><td>Apple ID, optionally the Apple Developer Program</td><td>Required for iOS. A free Apple ID installs on your own iPhone for 7 days at a time; the paid membership removes that limit</td><td>Apple ID with two-factor authentication; enrolment for paid</td><td>Free, or annual fee</td></tr>
+<tr><td>Strava API app, Garmin Personal API key, Cloudflare Workers</td><td>Only for sync in version 2</td><td>See <a href="#sync-setup">Accounts for sync</a></td><td>Strava may require a subscription; others free</td></tr>
+<tr><td>Mapbox, Google Maps Platform</td><td>Not needed</td><td>Do not sign up</td><td>Not applicable</td></tr>
+</tbody></table></div>
+<div class="warn"><p><strong>Use a personal computer and personal accounts.</strong> This is a personal project. Company-managed laptops often block USB debugging, sideloading tools or installing Android Studio, and you do not want personal side-project code on work machines or work accounts.</p></div>
+
+<h3 id="prereq-tools">Install the tools</h3>
+<h4>Node.js</h4>
+<ol>
+  <li>Go to <a href="https://nodejs.org">nodejs.org</a> and download the current <em>LTS</em> release for your OS. Run the installer with default options.</li>
+  <li>Alternatively, if you already use a version manager such as <code>nvm</code> or <code>fnm</code>, install the LTS through it.</li>
+  <li>Open a new terminal and verify:
+<script type="text/plain" class="code">
+node -v     # should print an LTS version
+npm -v
+</script></li>
+</ol>
+
+<h4>Git and GitHub (recommended)</h4>
+<ol>
+  <li>Install Git from <a href="https://git-scm.com/downloads">git-scm.com/downloads</a> if <code>git --version</code> does not already work. macOS will offer to install it on first use.</li>
+  <li>Create a free account at <a href="https://github.com/signup">github.com/signup</a>: enter an email, password and username, solve the verification puzzle, then confirm the code emailed to you.</li>
+  <li>Turn on two-factor authentication: profile picture → Settings → Password and authentication → Enable two-factor authentication.</li>
+  <li>Create a <em>private</em> repository named <code>gpx-flyover</code> (top-right “+” → New repository → Private). Do not add a README there; you will push the Vite project into it.</li>
+  <li>Set up access from your computer. The simplest route is the GitHub CLI: install from <a href="https://cli.github.com">cli.github.com</a>, then run <code>gh auth login</code> and follow the browser prompt.</li>
+</ol>
+
+<h4>Android Studio</h4>
+<p>No account is needed. It is a large install (plan for around 10 GB of disk space with one emulator image), so do this on a good connection.</p>
+<ol>
+  <li>Download from <a href="https://developer.android.com/studio">developer.android.com/studio</a> and accept the licence.</li>
+  <li>Run the installer. On first launch, the Setup Wizard asks for an install type: choose <strong>Standard</strong>. It downloads the Android SDK, platform tools (which include <code>adb</code>), the emulator and a default system image. Accept each SDK licence when prompted.</li>
+  <li>The Java Development Kit comes bundled with Android Studio. Capacitor 7 needs a recent JDK, and the bundled one covers it, so do not install Java separately unless a build error asks you to.</li>
+  <li>Open <em>SDK Manager</em> (from the welcome screen: More Actions → SDK Manager). On the SDK Platforms tab make sure the latest stable Android version is ticked. On the SDK Tools tab make sure <em>Android SDK Platform-Tools</em> and <em>Android SDK Build-Tools</em> are ticked. Apply.</li>
+  <li>Note the <em>Android SDK Location</em> shown at the top of SDK Manager. Typical defaults: <code>~/Library/Android/sdk</code> on macOS, <code>%LOCALAPPDATA%\Android\Sdk</code> on Windows, <code>~/Android/Sdk</code> on Linux.</li>
+  <li>Add the SDK to your shell so the Capacitor CLI and <code>adb</code> work from the terminal:
+<script type="text/plain" class="code">
+# macOS / Linux: add to ~/.zshrc or ~/.bashrc, then open a new terminal
+export ANDROID_HOME="$HOME/Library/Android/sdk"        # use your actual SDK location
+export PATH="$PATH:$ANDROID_HOME/platform-tools"
+
+# Windows (PowerShell, then reopen the terminal)
+setx ANDROID_HOME "$env:LOCALAPPDATA\Android\Sdk"
+setx PATH "$env:PATH;$env:LOCALAPPDATA\Android\Sdk\platform-tools"
+
+# verify
+adb version
+</script></li>
+  <li>If <code>npx cap open android</code> later cannot find Android Studio, set the environment variable <code>CAPACITOR_ANDROID_STUDIO_PATH</code> to the Android Studio application path, as described in Capacitor’s environment setup docs.</li>
+</ol>
+
+<h4>Xcode (macOS only)</h4>
+<p>Needed from phase 6. The download is large and the install unpacks to tens of gigabytes, so leave plenty of free disk space.</p>
+<ol>
+  <li>Open the Mac App Store, search for <em>Xcode</em>, and install it. Sign in with your Apple ID if asked.</li>
+  <li>Launch Xcode once. Accept the licence and let it install additional components. When it offers platform downloads, include <strong>iOS</strong>.</li>
+  <li>Make sure the command-line tools point at Xcode:
+<script type="text/plain" class="code">
+xcode-select -p                 # should print /Applications/Xcode.app/Contents/Developer
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer   # only if it does not
+xcodebuild -version
+</script></li>
+  <li>If <code>npx cap add ios</code> later reports that CocoaPods is missing, install it with Homebrew (<a href="https://brew.sh">brew.sh</a>): <code>brew install cocoapods</code>. Newer Capacitor projects can use Swift Package Manager instead; follow what the CLI tells you.</li>
+</ol>
+
+<h3 id="prereq-phone">Prepare your Android phone</h3>
+<ol>
+  <li><strong>Check the Android version:</strong> Settings → About phone → Android version. It must be 10 or newer.</li>
+  <li><strong>Update the WebView and Chrome:</strong> open the Play Store, search for <em>Android System WebView</em> and <em>Chrome</em>, and update both. The app runs inside the WebView, so a current version means current WebCodecs and WebGL support.</li>
+  <li><strong>Enable Developer options:</strong> Settings → About phone → tap <em>Build number</em> seven times. On some brands it is under Settings → About phone → Software information. Enter your PIN when asked. You will see “You are now a developer”.</li>
+  <li><strong>Enable USB debugging:</strong> Settings → System → Developer options (or search Settings for “Developer options”) → turn on <em>USB debugging</em>.</li>
+  <li><strong>Connect and authorise:</strong> plug the phone into your computer with a cable that carries data, not just charging. A dialog “Allow USB debugging?” appears on the phone: tick <em>Always allow from this computer</em> and tap Allow.</li>
+  <li><strong>Verify:</strong>
+<script type="text/plain" class="code">
+adb devices
+# expected:  R58M12ABCDE   device
+# "unauthorized" → unlock the phone and accept the dialog
+# nothing listed → try another cable/port; on Windows install your phone maker's USB driver
+</script></li>
+  <li><strong>Optional, wireless debugging:</strong> on Android 11 and newer, Developer options → <em>Wireless debugging</em> lets Android Studio connect over Wi-Fi with a pairing code, so you do not need the cable while testing share flows.</li>
+  <li><strong>Later, for sideloading the APK without a cable:</strong> the first time you open an <code>.apk</code> file, Android asks to allow your file manager to “Install unknown apps”. Allow it for that one app only.</li>
+</ol>
+
+<h3 id="prereq-iphone">Prepare your iPhone</h3>
+<ol>
+  <li><strong>Check the iOS version:</strong> Settings → General → About → iOS Version. This plan targets <strong>iOS 17 or newer</strong>, because video encoding through WebCodecs arrived in WebKit with iOS 16.4 and has improved since. Update if needed (Settings → General → Software Update). On iOS the WebView is part of the OS, so updating iOS is how you update it.</li>
+  <li><strong>Connect and trust:</strong> plug the iPhone into the Mac, unlock it, and tap <em>Trust</em> on the “Trust This Computer?” prompt.</li>
+  <li><strong>Enable Developer Mode:</strong> after Xcode has seen the phone once (open Xcode with the phone connected, or try a first run), go to Settings → Privacy &amp; Security → scroll to the bottom → <em>Developer Mode</em> → turn on. The phone restarts and asks you to confirm.</li>
+  <li><strong>Enable Web Inspector:</strong> Settings → Apps → Safari → Advanced → <em>Web Inspector</em> on. On older iOS versions this is Settings → Safari → Advanced. This lets Safari on the Mac debug the app’s WebView, the iOS equivalent of chrome://inspect.</li>
+  <li><strong>On the Mac:</strong> Safari → Settings → Advanced → tick <em>Show features for web developers</em>. A Develop menu appears in the menu bar.</li>
+  <li><strong>Get test files onto the phone:</strong> AirDrop GPX files from the Mac, or save them to iCloud Drive, so they show up in the <em>Files</em> app. Files is the easiest place to test both “Share” and tapping a file to open it.</li>
+</ol>
+
+<h3 id="prereq-apple">Apple ID and signing</h3>
+<p>Apple only lets you install your own apps on an iPhone if they are signed with a certificate tied to an Apple ID. Xcode handles the certificates for you; you only need the account.</p>
+<ol>
+  <li><strong>Apple ID:</strong> you almost certainly have one from the iPhone. If not, create one at <a href="https://account.apple.com">account.apple.com</a>. Two-factor authentication must be on, which is the default for current accounts.</li>
+  <li><strong>Add it to Xcode:</strong> Xcode → Settings → Accounts → “+” → Apple ID → sign in. Xcode creates a free “Personal Team”.</li>
+  <li><strong>Decide free or paid:</strong>
+    <ul>
+      <li><em>Free Personal Team:</em> enough to start. Apps you install expire after 7 days and must be reinstalled from Xcode, and some capabilities are unavailable. Fine for development.</li>
+      <li><em>Apple Developer Program (paid, yearly):</em> installs last a year, and you can use TestFlight to install on your phone without a cable. Enrol at <a href="https://developer.apple.com/programs/enroll/">developer.apple.com/programs/enroll</a>: sign in, choose to enrol as an individual, confirm your details, and pay. Approval can take a day or two, so start early if you want it.</li>
+    </ul></li>
+  <li><strong>Bundle identifier:</strong> the app’s unique ID, the same value as Android’s package name in this plan: <code>com.omkar.flyover</code>. It must be globally unique among Apple apps; if Xcode reports it as taken, add a suffix such as <code>com.omkar.flyover.app</code>.</li>
+</ol>
+
+<h3 id="prereq-data">Check the map sources</h3>
+<p>Nothing to sign up for, but spend two minutes confirming each source responds from your network before writing code. Open each URL in desktop Chrome:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Source</th><th>Open this</th><th>You should see</th></tr></thead>
+<tbody>
+<tr><td>OpenFreeMap style</td><td><code>https://tiles.openfreemap.org/styles/liberty</code></td><td>A JSON document with <code>"version": 8</code>, <code>sources</code> and <code>layers</code></td></tr>
+<tr><td>OpenFreeMap demo</td><td><a href="https://openfreemap.org">openfreemap.org</a></td><td>An interactive map; also lists the available styles</td></tr>
+<tr><td>AWS Terrain Tiles</td><td><code>https://s3.amazonaws.com/elevation-tiles-prod/terrarium/0/0/0.png</code></td><td>A small reddish-greenish world image: elevation encoded in colours, not a picture</td></tr>
+<tr><td>Terrain licence text</td><td><a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">tilezen/joerd attribution.md</a></td><td>The attribution text to copy into the app’s credits</td></tr>
+<tr><td>EOX satellite</td><td><a href="https://s2maps.eu">s2maps.eu</a>, then the WMTS GetCapabilities link on that site</td><td>The exact layer name for the 2016 mosaic and its tile URL pattern</td></tr>
+</tbody></table></div>
+<div class="note"><p><strong>Optional courtesy:</strong> OpenFreeMap is funded by donations. There is nothing to register, but if you end up using it regularly, the site links to its sponsorship page.</p></div>
+
+<h3 id="prereq-gpx">Collect test GPX files</h3>
+<p>Gather five or six real files into a <code>fixtures/</code> folder before phase 1: a hilly hike, a road ride, a flat city run, a run with a long stop, a multi-day or very long activity, and a planned route with no timestamps. Ways to get them from accounts you probably already have:</p>
+<ul>
+  <li><strong>Strava:</strong> on the <em>website</em> (strava.com, not the app), open an activity of yours, click the “…” menu on the left side of the activity page and choose <em>Export GPX</em>. As far as I know the Strava mobile app does not export GPX files, so expect to use the website for Strava exports, and test the share-sheet flow with apps that do share files.</li>
+  <li><strong>Garmin Connect:</strong> on the Garmin Connect website, open Activities → All Activities, open an activity, click the settings cog and export as GPX.</li>
+  <li><strong>Komoot:</strong> routes and completed activities can be downloaded as GPX in the app or on the website. Note that Komoot’s exports of planned routes contain only the route geometry, so they are a good “no timestamps” test file.</li>
+  <li><strong>Samsung Health:</strong> open a workout, scroll to the bottom and choose <em>Export as GPX file</em>. Useful for testing the Android share flow, since it hands the file to other apps directly.</li>
+  <li><strong>A file manager:</strong> once a GPX file is in Downloads, Google’s <em>Files</em> app can share it or “Open with” it. This is the most reliable way to test both intent filters.</li>
+</ul>
+<p>Do not commit fixtures containing your home or work start points to a public repository. Keep the repo private, or trim the first and last kilometre from the test files.</p>
+
+<h3 id="prereq-optional">Optional accounts</h3>
+<h4>Cloudflare, only for a self-hosted backup basemap</h4>
+<ol>
+  <li>Sign up at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> with email and password, then verify the email.</li>
+  <li>In the dashboard open <em>R2 Object Storage</em>. Enabling R2 may require adding a payment method even if you stay inside the free tier; check the current R2 pricing page before enabling it.</li>
+  <li>Create a bucket, upload a Protomaps <code>.pmtiles</code> extract for the regions you run and ride in, and enable public access for the bucket. Configure CORS on the bucket to allow <code>GET</code> from your app’s origins (<code>https://localhost</code> for the Android app, your dev server origin for desktop).</li>
+  <li>Skip all of this unless OpenFreeMap ever proves unreliable for you.</li>
+</ol>
+<h4>Google Play Console, only if you ever publish publicly</h4>
+<p>Not needed to install the app on your own phone. Publishing requires a developer account with a one-time registration fee, identity verification, and for new personal accounts a closed-testing period with other testers before production release. Check the current requirements at <a href="https://play.google.com/console">play.google.com/console</a> if that day comes, and re-check every map source’s terms for public distribution.</p>
+<h4>App Store, only if you ever publish publicly</h4>
+<p>Not needed for personal use. Publishing requires the paid Apple Developer Program, App Store Connect setup and App Review. Re-check every map source’s terms for public distribution first.</p>
+<h4>Accounts you should not create</h4>
+<p>Mapbox and Google Maps Platform are not used. Mapbox’s terms do not allow sharing map video online without purchased rights, and Google’s 3D tiles have small free allowances and require billing setup. If a tutorial you follow asks for a Mapbox access token, it is written for Mapbox GL JS, not MapLibre; MapLibre with these sources never needs a token.</p>
+
+<h3 id="prereq-check">Final checklist before phase 1</h3>
+<ul>
+  <li><code>node -v</code> prints an LTS version, and desktop Chrome is up to date.</li>
+  <li>A private GitHub repository exists, and <code>gh auth status</code> or an SSH key works.</li>
+  <li>The OpenFreeMap style URL and the AWS terrain tile URL open in the browser.</li>
+  <li>At least five varied GPX files are in a local <code>fixtures/</code> folder.</li>
+  <li>Before phase 5: Android Studio installed, <code>adb devices</code> shows your phone as <code>device</code>, and Android System WebView is updated.</li>
+  <li>Before phase 6: Xcode installed with the iOS platform, your Apple ID added in Xcode, the iPhone on iOS 17+ with Developer Mode and Web Inspector enabled, and Safari’s Develop menu visible on the Mac.</li>
+</ul>
+</section>
+
+<section id="primer">
+<h2>Mobile primer for web developers</h2>
+<p>These are the Android and iOS ideas you will meet in this project, translated into web terms. You do not need to master any of them beyond what is listed here.</p>
+<h3>Android terms</h3>
+<dl class="gloss">
+  <dt>APK / AAB</dt><dd>The installable app package, like a zipped build output. An <code>.apk</code> can be installed directly on your own phone (“sideloading”). An <code>.aab</code> is only for the Play Store, which you do not need.</dd>
+  <dt>Android Studio</dt><dd>The official IDE. It bundles the Android SDK, a Java runtime, the emulator and the build tool. You will mostly use it to press Run and to read logs.</dd>
+  <dt>Gradle</dt><dd>Android’s build system, roughly npm plus a bundler. Dependencies go in <code>build.gradle</code> files. Capacitor generates and maintains these for you.</dd>
+  <dt>Kotlin</dt><dd>The modern language for Android, fully interoperable with Java and close to it in feel. You will write about 120 lines of it in one file.</dd>
+  <dt>AndroidManifest.xml</dt><dd>The app’s declaration file: its name, permissions, screens, and which kinds of content it can receive from other apps. Think of it as <code>package.json</code> plus a routing table for incoming files.</dd>
+  <dt>Activity</dt><dd>One screen of an app. A Capacitor app has a single Activity (<code>MainActivity</code>) that hosts the WebView, so it behaves like a single-page app.</dd>
+  <dt>Intent</dt><dd>A message one app sends to the system to say “do this with this data”, for example “send this file somewhere”. The system shows the user a list of apps able to handle it. That list is the share sheet.</dd>
+  <dt>Intent filter</dt><dd>A manifest entry where your app says “I can handle this action with these MIME types”. This is what makes your app appear in the share sheet for GPX files.</dd>
+  <dt>Content URI</dt><dd>When another app shares a file, you do not get a path. You get a <code>content://…</code> handle, which you read through the system’s <code>ContentResolver</code>. Think of it as a temporary, permissioned URL that only works for your app, and only for a while.</dd>
+  <dt>launchMode singleTask</dt><dd>Ensures only one instance of your screen exists. If the app is already open and a new file is shared, the existing screen receives it through <code>onNewIntent</code> instead of a second copy of the app opening.</dd>
+  <dt>WebView</dt><dd>An embeddable Chromium browser engine. On modern Android it is updated through the Play Store, separately from the OS, so it is usually only a few versions behind desktop Chrome. Your web app runs inside it.</dd>
+  <dt>JavaScript bridge</dt><dd>How web code calls native code and back. Capacitor gives you a typed promise-based bridge: from TypeScript you call <code>FlyoverNative.saveVideoToGallery()</code> and Kotlin receives it.</dd>
+  <dt>MediaStore</dt><dd>The system database of photos and videos that the Gallery app reads. Since Android 10, apps can add their own videos to it without any storage permission.</dd>
+  <dt>Scoped storage</dt><dd>Android 10+ rule that apps cannot freely browse the filesystem. You work in your own app folders and use MediaStore or the system file picker for anything else.</dd>
+  <dt>minSdk</dt><dd>The oldest Android version the app supports, as an API level. This plan sets <strong>29 (Android 10)</strong>, which simplifies storage code and covers nearly every phone still in use.</dd>
+  <dt>adb</dt><dd>Android Debug Bridge, the command-line tool that talks to a USB-connected phone: install apps, read logs, forward ports.</dd>
+  <dt>chrome://inspect</dt><dd>Open this in desktop Chrome while the phone is plugged in, and you get full DevTools for the app’s WebView: console, network, performance profiler, everything. This is your main debugging tool.</dd>
+</dl>
+<h3>iOS terms</h3>
+<dl class="gloss">
+  <dt>Xcode</dt><dd>Apple’s IDE and build tool, the iOS counterpart of Android Studio. It only runs on macOS. You will use it to sign the app, press Run, and read native logs.</dd>
+  <dt>Bundle identifier</dt><dd>The app’s unique ID, like <code>com.omkar.flyover</code>. The equivalent of Android’s package name.</dd>
+  <dt>Signing, Team</dt><dd>Every iOS app must be signed with a certificate tied to an Apple ID before it can run on a real phone. In Xcode you just pick your “Team” and tick “Automatically manage signing”.</dd>
+  <dt>Info.plist</dt><dd>The iOS counterpart of AndroidManifest.xml: an XML file of keys and values declaring the app’s name, permissions text and which file types it can open.</dd>
+  <dt>UTI</dt><dd>Uniform Type Identifier, Apple’s name for a file type, like a MIME type with inheritance. GPX is conventionally <code>com.topografix.gpx</code>, which conforms to <code>public.xml</code>.</dd>
+  <dt>Document types</dt><dd>An Info.plist declaration saying “this app can open GPX files”. Once declared, your app appears in the share sheet’s app row and in “Open in…” whenever a GPX file is shared. This replaces Android’s intent filters.</dd>
+  <dt>AppDelegate</dt><dd>The object iOS calls when the app launches or is asked to open a file. Capacitor’s generated AppDelegate already forwards “open this URL” to plugins, so you do not edit it.</dd>
+  <dt>WKWebView</dt><dd>The iOS web view, running WebKit, the same engine as Safari on that iOS version. It updates only with iOS itself, so the iOS version decides which web features you get.</dd>
+  <dt>Security-scoped URL</dt><dd>A file URL from another app that you can only read after calling <code>startAccessingSecurityScopedResource()</code>. iOS’s version of Android’s content URI permissions.</dd>
+  <dt>Photos library (PhotoKit)</dt><dd>The system photo and video library. Saving a video into it needs a one-line permission explanation in Info.plist and a permission prompt the first time.</dd>
+  <dt>Developer Mode</dt><dd>An iPhone setting that must be on to run apps installed from Xcode.</dd>
+  <dt>Safari Web Inspector</dt><dd>Safari on the Mac can attach DevTools to the app’s WKWebView on a connected iPhone: Develop menu → your iPhone → the app. Your main iOS debugging tool.</dd>
+  <dt>TestFlight</dt><dd>Apple’s beta distribution app. With the paid developer membership, it lets you install builds without a cable. Optional.</dd>
+</dl>
+
+<div class="note"><p><strong>Capacitor in one paragraph.</strong> You build your web app as usual with Vite into <code>dist/</code>. Capacitor’s CLI creates an <code>android/</code> folder containing a real Android Studio project and an <code>ios/</code> folder containing a real Xcode project, each with a single WebView screen. <code>npx cap sync</code> copies <code>dist/</code> into both. On Android the WebView serves your files from <code>https://localhost</code>; on iOS from <code>capacitor://localhost</code>. Modern APIs such as WebCodecs require a secure context, so the first iOS task in this plan is to confirm <code>window.isSecureContext</code> and <code>VideoEncoder</code> are available there. Native capabilities are exposed as plugins with a TypeScript API; you will use two official ones and write one small custom one.</p></div>
+</section>
+
+<section id="hld">
+<h2>High-level design</h2>
+<h3>Components</h3>
+<pre class="mermaid">
+flowchart TB
+  subgraph Native["Native shells (Capacitor)"]
+    SI["Android: share and open-with intents"] --> FP["FlyoverNative plugin: Kotlin and Swift"]
+    SIO["iOS: share sheet and Open in, via document types"] --> FP
+    FP --> MS["Gallery save: MediaStore or Photos"]
+    FP --> KA["Keep screen awake"]
+  end
+  subgraph Web["Web app in WebView (TypeScript)"]
+    UI["React UI: library, editor, export"]
+    TP["Track pipeline (Web Worker)"]
+    DEM["DEM sampler (Web Worker)"]
+    TL["Timeline builder"]
+    CAM["Camera planner"]
+    MAP["MapLibre GL renderer"]
+    OV["Overlay renderer (Canvas 2D)"]
+    EX["Exporter: WebCodecs + Mediabunny"]
+  end
+  subgraph Net["Free tile sources"]
+    OFM["OpenFreeMap vector tiles"]
+    AWS["AWS Terrain Tiles (terrarium)"]
+    EOX["EOX Sentinel-2 cloudless (optional)"]
+  end
+  FP -- "gpxReceived event" --> UI
+  UI --> TP --> TL
+  DEM --> TP
+  DEM --> CAM
+  TL --> CAM
+  TL --> OV
+  CAM --> MAP
+  MAP --> EX
+  OV --> EX
+  EX -- "MP4 chunks via Filesystem" --> FP
+  MAP --> OFM
+  MAP --> AWS
+  MAP --> EOX
+  DEM --> AWS
+</pre>
+
+<h3>The one principle everything rests on</h3>
+<p>Every visual frame is a <strong>pure function of its frame index</strong>. Before anything is shown, the app precomputes, for each frame <code>f</code>, the dot position, the route progress, the camera position and the stats snapshot. Rendering frame <code>f</code> then means only: apply those values to the map, wait for it to draw, draw the overlays. The live preview and the exported video call the same function; the preview just does not wait for tiles and does not encode.</p>
+<p>This gives three things at once: the video can never stutter, whatever the device speed; the preview always matches the export; and smoothing can look into the future, because the whole path is known up front.</p>
+
+<h3>Flow from share to saved video</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant U as User
+  participant A as Other app
+  participant N as FlyoverNative (Kotlin / Swift)
+  participant W as Web app
+  participant K as Worker
+  participant M as MapLibre
+  participant E as Encoder
+  U->>A: Share GPX
+  A->>N: Share intent (Android) or open-URL (iOS)
+  N->>N: Read the shared file
+  N->>W: gpxReceived {name, gpx}
+  W->>K: parse output + options
+  K->>K: clean, resample, smooth, stats, DEM
+  K-->>W: Track + per-frame Timeline
+  W->>M: Preview loop (no waiting)
+  U->>W: Adjust layout, tap Export
+  loop each frame f
+    W->>M: jumpTo(camera[f]), set progress
+    M-->>W: idle (all tiles drawn)
+    W->>E: map canvas + overlays as frame f
+  end
+  E-->>W: MP4 bytes
+  W->>N: write file, saveVideoToGallery
+  N-->>U: Saved to gallery or Photos
+</pre>
+</section>
+
+<section id="stack">
+<h2>Libraries and SDKs</h2>
+<p>Pin exact versions in <code>package.json</code> when you start, and use releases that are at least a couple of weeks old. The versions below are the major lines this plan was written against; check each project’s changelog for API changes before coding.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Package</th><th>Used for</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>maplibre-gl</code> (v5)</td><td>3D map: vector tiles, terrain, sky, hillshade, route layers, camera</td><td>Use directly, not through a React wrapper. You need imperative per-frame control.</td></tr>
+<tr><td><code>@tmcw/togeojson</code></td><td>GPX (and TCX) to GeoJSON, including per-point times and heart rate</td><td>Uses the browser’s <code>DOMParser</code>, which exists only on the main thread. Parse there, then hand arrays to the worker.</td></tr>
+<tr><td><code>@turf/distance</code>, <code>@turf/bearing</code>, <code>@turf/destination</code>, <code>@turf/bbox</code></td><td>Geodesic math for distances, headings and camera offsets</td><td>Import individual modules, not <code>@turf/turf</code>, to keep the bundle small.</td></tr>
+<tr><td><code>mediabunny</code></td><td>MP4 muxing and a convenient wrapper over WebCodecs <code>VideoEncoder</code></td><td>Successor to the <code>mp4-muxer</code> library by the same author.</td></tr>
+<tr><td><code>comlink</code></td><td>Calling Web Worker functions like async functions</td><td>Removes postMessage boilerplate.</td></tr>
+<tr><td><code>zod</code></td><td>Validating overlay layout JSON and presets</td><td>Presets survive app updates without crashing on old shapes.</td></tr>
+<tr><td><code>zustand</code></td><td>App state: current track, layout, settings, export status</td><td>Small, works outside React components, which the render loop needs.</td></tr>
+<tr><td><code>react-rnd</code></td><td>Drag and resize handles in the overlay editor</td><td>Only for the editing UI; final drawing is Canvas 2D.</td></tr>
+<tr><td><code>idb-keyval</code></td><td>Storing presets, recent tracks and settings in IndexedDB</td><td>Works in the WebView and persists across app restarts.</td></tr>
+<tr><td><code>@capacitor/core</code>, <code>@capacitor/cli</code>, <code>@capacitor/android</code>, <code>@capacitor/ios</code> (v7)</td><td>The native shells and bridge</td><td>Native projects live in <code>android/</code> and <code>ios/</code> and are committed to git.</td></tr>
+<tr><td><code>@capacitor/filesystem</code></td><td>Writing the MP4 into the app’s cache folder in chunks</td><td>Official plugin. Uses <code>appendFile</code> with base64 data.</td></tr>
+<tr><td><code>@capacitor/share</code></td><td>Opening the share sheet for the finished video</td><td>Official plugin. Pass the saved file’s URI in <code>files</code>.</td></tr>
+<tr><td><code>vite</code>, <code>typescript</code>, <code>react</code>, <code>react-dom</code></td><td>Build tooling and UI</td><td>Standard setup. Fonts must be bundled locally, not loaded from a CDN, so exports never wait on the network.</td></tr>
+<tr><td><code>vitest</code></td><td>Unit tests for the track pipeline and camera planner</td><td>These are pure functions and easy to test with fixture GPX files.</td></tr>
+</tbody></table></div>
+
+<h3>Native side: Android</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Piece</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>Android Studio (current stable)</td><td>Builds, runs on the phone, Logcat logs. Bundles the JDK and SDK.</td></tr>
+<tr><td>Kotlin, <code>androidx.core</code></td><td>The custom plugin. <code>IntentCompat</code> from androidx reads shared files compatibly across Android versions.</td></tr>
+<tr><td><code>ContentResolver</code></td><td>Reading the shared GPX from its <code>content://</code> URI.</td></tr>
+<tr><td><code>MediaStore.Video</code></td><td>Saving the MP4 into <code>Movies/Flyover</code> so it appears in the gallery.</td></tr>
+<tr><td><code>WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON</code></td><td>Stops the screen sleeping, which would pause the WebView, during export.</td></tr>
+</tbody></table></div>
+
+<h3>Native side: iOS</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Piece</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>Xcode (current stable), Swift</td><td>Builds, signs and runs the app; the custom plugin is one Swift file.</td></tr>
+<tr><td>Info.plist <code>CFBundleDocumentTypes</code> + <code>UTImportedTypeDeclarations</code></td><td>Registers the app as able to open GPX files, so it appears in the share sheet and “Open in”.</td></tr>
+<tr><td><code>Notification.Name.capacitorOpenURL</code></td><td>Capacitor’s notification fired when iOS hands the app a file; the plugin listens for it.</td></tr>
+<tr><td>PhotoKit: <code>PHPhotoLibrary</code>, <code>PHAssetChangeRequest</code></td><td>Saving the MP4 into Photos.</td></tr>
+<tr><td><code>UIApplication.shared.isIdleTimerDisabled</code></td><td>Keeps the screen on during export.</td></tr>
+<tr><td>Deployment target iOS 17</td><td>Ensures the WKWebView has WebGL 2 and WebCodecs video encoding.</td></tr>
+</tbody></table></div>
+
+<h3>Data sources</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Layer</th><th>Source and URL</th><th>Attribution required</th></tr></thead>
+<tbody>
+<tr><td>Basemap</td><td>OpenFreeMap style <code>https://tiles.openfreemap.org/styles/liberty</code> (also <code>bright</code>, <code>positron</code>)</td><td>OpenFreeMap © OpenMapTiles Data from OpenStreetMap</td></tr>
+<tr><td>Terrain</td><td>AWS Terrain Tiles <code>https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png</code>, max zoom 15</td><td>Per the tilezen/joerd attribution file (lists SRTM, 3DEP, EU-DEM and others)</td></tr>
+<tr><td>Satellite (optional)</td><td>EOX Sentinel-2 cloudless 2016 WMTS, for example <code>https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg</code></td><td>Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)</td></tr>
+</tbody></table></div>
+<div class="warn"><p><strong>Verify the EOX URL.</strong> Confirm the exact layer name and tile path in EOX’s WMTS GetCapabilities before using it. The 2016 layer is CC BY 4.0; later years are non-commercial share-alike, which is still fine for a personal app.</p></div>
+</section>
+
+<section id="lld">
+<h2>Low-level design</h2>
+
+<h3 id="lld-structure">Project structure</h3>
+<script type="text/plain" class="code">
+gpx-flyover/
+├─ src/
+│  ├─ core/                    # framework-free, unit-tested
+│  │  ├─ gpx/parse.ts          # togeojson on main thread → raw arrays
+│  │  ├─ track/                # runs in worker
+│  │  │  ├─ clean.ts           # drop bad points, fix timestamps
+│  │  │  ├─ resample.ts        # uniform 1 s steps
+│  │  │  ├─ smooth.ts          # median + moving average, zero-phase filters
+│  │  │  └─ stats.ts           # distance, speed, grade, gain, moving time
+│  │  ├─ dem/sampler.ts        # terrarium tile fetch + decode + bilinear sample
+│  │  ├─ timeline/build.ts     # frame index → activity sample
+│  │  ├─ camera/plan.ts        # per-frame camera keyframes
+│  │  ├─ overlays/
+│  │  │  ├─ schema.ts          # zod Layout schema
+│  │  │  ├─ widgets/*.ts       # one draw function per widget type
+│  │  │  └─ render.ts          # drawOverlays(ctx, layout, frame, size)
+│  │  ├─ map/
+│  │  │  ├─ createMap.ts       # MapLibre init, sources, layers
+│  │  │  └─ applyFrame.ts      # the per-frame state application
+│  │  └─ export/encode.ts      # WebCodecs + Mediabunny
+│  ├─ workers/track.worker.ts  # comlink-exposed pipeline
+│  ├─ native/flyover.ts        # typed Capacitor plugin wrapper
+│  ├─ ui/                      # React screens
+│  └─ main.tsx
+├─ public/fonts/               # bundled overlay fonts
+├─ android/                    # generated by Capacitor, committed
+├─ fixtures/*.gpx              # test tracks: run, ride, hike, no-time route
+├─ capacitor.config.ts
+└─ vite.config.ts
+</script>
+
+<h3 id="lld-model">Data model</h3>
+<p>Typed arrays keep a 20,000-point track to a few hundred kilobytes and transfer to and from the worker without copying.</p>
+<script type="text/plain" class="code" data-cap="src/core/types.ts">
+export interface Track {
+  name: string;
+  hasTime: boolean;           // false for planned routes without timestamps
+  hasHeartRate: boolean;
+  // Resampled at 1 s intervals (or 10 m steps when there is no time)
+  t: Float64Array;            // seconds since start
+  lon: Float64Array;
+  lat: Float64Array;
+  ele: Float32Array;          // metres, smoothed (GPX or DEM)
+  dist: Float64Array;         // cumulative metres
+  speed: Float32Array;        // m/s, smoothed over ~8 s
+  grade: Float32Array;        // %, smoothed over ~100 m
+  gain: Float32Array;         // cumulative ascent with 3 m hysteresis
+  moving: Float64Array;       // cumulative moving time, pauses removed
+  hr?: Float32Array;
+  bbox: [number, number, number, number];
+}
+
+export interface FrameState {
+  sampleIndex: number;        // fractional index into Track arrays
+  lon: number; lat: number;   // dot position
+  progress: number;           // 0..1 of route length, for the line gradient
+  camera: { lon: number; lat: number; alt: number;      // camera position, metres
+            tLon: number; tLat: number; tAlt: number };  // look-at target
+  stats: { speed: number; dist: number; ele: number; gain: number;
+           grade: number; elapsed: number; clock: number; hr?: number };
+}
+
+export interface Timeline {
+  fps: number;
+  frames: FrameState[];       // length = durationSeconds * fps
+  introFrames: number;
+  outroFrames: number;
+}
+</script>
+
+<h3 id="lld-intake">GPX intake</h3>
+<p>There are three entry points, all ending in the same <code>loadGpx(name, text)</code> function.</p>
+<ul>
+  <li><strong>Share sheet</strong> (“Share” in Strava, Garmin Connect, a file manager): native plugin reads the file and emits <code>gpxReceived</code>.</li>
+  <li><strong>Open with</strong> (tapping a <code>.gpx</code> file in a file manager): same path, different intent action.</li>
+  <li><strong>In-app picker</strong>: a plain <code>&lt;input type="file" accept=".gpx,application/gpx+xml"&gt;</code>. In the Android WebView this opens the system file picker with no native code. Capacitor wires this up.</li>
+</ul>
+<script type="text/plain" class="code" data-cap="src/core/gpx/parse.ts (main thread)">
+import { gpx } from '@tmcw/togeojson';
+
+export interface RawTrack { name: string; coords: number[][]; times: (string | null)[]; hr: (number | null)[] }
+
+export function parseGpx(name: string, text: string): RawTrack {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('This file is not valid GPX.');
+  const fc = gpx(doc);
+  // Concatenate all LineString / MultiLineString parts (multi-segment tracks)
+  const coords: number[][] = []; const times: (string|null)[] = []; const hr: (number|null)[] = [];
+  for (const f of fc.features) {
+    const g = f.geometry;
+    const lines = g?.type === 'LineString' ? [g.coordinates] : g?.type === 'MultiLineString' ? g.coordinates : [];
+    const cp: any = f.properties?.coordinateProperties ?? {};
+    const tList = Array.isArray(cp.times?.[0]) ? cp.times : [cp.times ?? []];
+    const hList = Array.isArray(cp.heart?.[0]) ? cp.heart : [cp.heart ?? []];
+    lines.forEach((line: number[][], i: number) => {
+      line.forEach((c, j) => { coords.push(c); times.push(tList[i]?.[j] ?? null); hr.push(hList[i]?.[j] ?? null); });
+    });
+  }
+  if (coords.length < 2) throw new Error('No track points found in this GPX.');
+  return { name: fc.features[0]?.properties?.name ?? name, coords, times, hr };
+}
+</script>
+
+<h3 id="lld-track">Track processing (Web Worker)</h3>
+<p>Runs off the main thread through Comlink so the UI never freezes. The steps, in order:</p>
+<ol>
+  <li><strong>Clean.</strong> Drop points without coordinates, sort by time, drop duplicate timestamps, and drop points implying more than 60 m/s from the previous one (GPS spikes). If fewer than 80% of points have times, treat the file as an untimed route.</li>
+  <li><strong>Fill elevation.</strong> If the GPX has no elevation, or its elevation is barometric garbage (huge jumps), sample the DEM instead (see below). Always smooth either way.</li>
+  <li><strong>Resample.</strong> Linear interpolation onto a uniform grid: every 1 s for timed tracks, every 10 m for untimed routes. This is what makes motion even.</li>
+  <li><strong>Smooth.</strong> Elevation: 5-point median, then a 15-sample moving average. Position: light 3-sample average (enough to kill zig-zag, not enough to cut corners). Run averages forward and backward (zero-phase) so peaks do not shift in time.</li>
+  <li><strong>Stats.</strong> Haversine distance between consecutive samples, cumulative. Speed from smoothed distance over an 8 s window, never point to point. Grade from elevation over a 100 m window. Elevation gain counts only climbs that exceed 3 m above the last low point (hysteresis), otherwise noise doubles the total. Moving time excludes samples slower than 0.5 m/s for more than 10 s.</li>
+  <li><strong>Untimed routes.</strong> Synthesize time from a user-chosen pace (default 6:00/km on foot) so stats and the clock still make sense; show speed widgets as “planned”.</li>
+</ol>
+
+<h4>DEM sampler</h4>
+<p>Used to fill missing elevation and, more importantly, to keep the camera above the ground. It fetches the AWS terrarium PNGs covering the route bounding box at zoom 12 (about 30 m per pixel, matching the source data), decodes them in the worker, and samples with bilinear interpolation.</p>
+<script type="text/plain" class="code" data-cap="src/core/dem/sampler.ts (worker)">
+const URL_T = (z: number, x: number, y: number) =>
+  `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+
+async function loadTile(z: number, x: number, y: number): Promise<Float32Array> {
+  const res = await fetch(URL_T(z, x, y));
+  const bmp = await createImageBitmap(await res.blob());
+  const c = new OffscreenCanvas(256, 256);
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0);
+  const px = ctx.getImageData(0, 0, 256, 256).data;
+  const out = new Float32Array(256 * 256);
+  for (let i = 0; i < out.length; i++) {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    out[i] = (r * 256 + g + b / 256) - 32768;   // terrarium encoding → metres
+  }
+  return out;
+}
+// lon/lat → tile x,y + pixel offset via standard Web Mercator formulas;
+// cache tiles in a Map keyed "z/x/y"; bilinear-interpolate the 4 neighbours.
+</script>
+
+<h3 id="lld-timeline">Timeline</h3>
+<p>The video has a fixed length chosen by the user (default 30 s, range 10–90 s) regardless of the activity length. Two mappings from frame to activity are offered:</p>
+<ul>
+  <li><strong>By distance (default).</strong> The dot moves at constant visual speed along the route. Camera motion is smoothest. Stats still show the real values at that point, so a slow climb shows a low speed number even though the dot does not slow down.</li>
+  <li><strong>By time.</strong> The dot moves at the athlete’s real relative speed; stops and slow climbs are visible. Long stops are compressed to at most 1 s of video.</li>
+</ul>
+<p>Structure: 2 s intro (camera descends from an overview of the whole route onto the start), main section, 2 s outro (dot at finish, camera pulls back and slowly orbits). Each frame stores a fractional <code>sampleIndex</code>; widgets interpolate between the two neighbouring samples so numbers change smoothly.</p>
+
+<h3 id="lld-map">Map setup</h3>
+<script type="text/plain" class="code" data-cap="src/core/map/createMap.ts">
+import maplibregl, { Map } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+const TERRARIUM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+
+export async function createMap(container: HTMLElement, mode: 'preview' | 'export'): Promise<Map> {
+  const map = new maplibregl.Map({
+    container,
+    style: 'https://tiles.openfreemap.org/styles/liberty',
+    center: [0, 0], zoom: 2,
+    maxPitch: 85,
+    interactive: mode === 'preview',
+    attributionControl: false,      // attribution is drawn by the overlay renderer so it is in the video
+    fadeDuration: 0,                // no label fade between frames
+    maxTileCacheSize: 1500,         // keep tiles for the whole route in memory
+    pixelRatio: mode === 'export' ? 1 : Math.min(window.devicePixelRatio, 2),
+    // MapLibre v5 option; in v4 this was top-level `preserveDrawingBuffer: true`
+    canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+  });
+  await map.once('load');
+
+  // Separate DEM sources for terrain and hillshade avoids rendering artefacts
+  const dem = { type: 'raster-dem', tiles: [TERRARIUM], tileSize: 256, encoding: 'terrarium', maxzoom: 15 } as const;
+  map.addSource('dem', dem);
+  map.addSource('dem-hs', dem);
+  map.setTerrain({ source: 'dem', exaggeration: 1.3 });
+
+  const firstSymbol = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
+  map.addLayer({ id: 'hillshade', type: 'hillshade', source: 'dem-hs',
+                 paint: { 'hillshade-exaggeration': 0.35 } }, firstSymbol);
+
+  map.setSky({
+    'sky-color': '#7DB4E6', 'horizon-color': '#DCEBF5', 'fog-color': '#E6EEF2',
+    'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.4,
+  });
+  return map;
+}
+</script>
+<p><strong>Satellite style.</strong> Add a raster source for EOX imagery below the road layers, set <code>raster-fade-duration: 0</code> on it (otherwise tiles fade in over 300 ms and frames capture half-faded tiles), and hide landcover fill layers so imagery shows through. Offer it as a style toggle; default to the vector map.</p>
+<p><strong>Why <code>preserveDrawingBuffer</code>.</strong> WebGL normally clears its canvas after compositing. With this flag the last drawn frame stays readable, so <code>drawImage(map.getCanvas())</code> captures what was rendered. It costs a little performance, so the preview could use a separate map instance without it if needed.</p>
+
+<h3 id="lld-route">Route line and moving dot</h3>
+<p>Two line layers share one GeoJSON source with <code>lineMetrics: true</code>, which makes the built-in <code>line-progress</code> value (0 at the start, 1 at the end) available to paint expressions. Progress is shown by updating a <code>step</code> gradient each frame, which is cheaper than re-uploading geometry.</p>
+<script type="text/plain" class="code" data-cap="route layers">
+map.addSource('route', { type: 'geojson', data: routeLineString, lineMetrics: true });
+
+map.addLayer({ id: 'route-ahead', type: 'line', source: 'route',
+  layout: { 'line-join': 'round', 'line-cap': 'round' },
+  paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 4 } });
+
+map.addLayer({ id: 'route-done', type: 'line', source: 'route',
+  layout: { 'line-join': 'round', 'line-cap': 'round' },
+  paint: { 'line-width': 6, 'line-gradient': progressGradient(0.0001) } });
+
+// Everything before p is coloured, everything after is transparent
+export function progressGradient(p: number, color = '#FF5A1F') {
+  const stop = Math.min(Math.max(p, 0.0001), 0.9999);
+  return ['step', ['line-progress'], color, stop, 'rgba(0,0,0,0)'];
+}
+
+// Dot: a GeoJSON point + circle layer. Do NOT use maplibregl.Marker:
+// markers are DOM elements and would be missing from the exported video.
+map.addSource('dot', { type: 'geojson', data: pointFeature(start) });
+map.addLayer({ id: 'dot-halo', type: 'circle', source: 'dot',
+  paint: { 'circle-radius': 14, 'circle-color': '#FF5A1F', 'circle-opacity': 0.25 } });
+map.addLayer({ id: 'dot', type: 'circle', source: 'dot',
+  paint: { 'circle-radius': 7, 'circle-color': '#FF5A1F',
+           'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2.5 } });
+</script>
+<p><code>line-progress</code> is measured along the line as drawn, so it can differ slightly from true distance at different latitudes. For a single activity the difference is not visible. If it ever is, compute <code>progress</code> per frame from the line’s own projected lengths instead of from metres.</p>
+
+<h3 id="lld-camera">Camera system</h3>
+<p>This decides whether the video looks cinematic or nauseating. All of it is computed once, in the timeline step, never live.</p>
+<ol>
+  <li><strong>Camera path.</strong> Build a heavily smoothed copy of the route: resample every 25 m, then a zero-phase moving average with a window of about 3% of the route length (clamped to 200–1,500 m). The dot follows the real route; the camera follows this calm copy.</li>
+  <li><strong>Look-at target.</strong> The dot’s position blended 70/30 with a point a short distance ahead on the smoothed path, at the terrain height there. Looking slightly ahead shows where the athlete is going.</li>
+  <li><strong>Heading.</strong> The bearing from the smoothed path at the current progress to a point about 400 m ahead. Unwrap the angles (no jumps between 359° and 0°), then run a forward and a backward exponential filter. Because the future is known, this has no lag.</li>
+  <li><strong>Position.</strong> Distance from target <code>D</code> scales with route size (about 1.2–4 km). The camera sits <code>D·cos(pitch)</code> behind the target along the reverse heading, at altitude <code>targetAlt + D·sin(pitch)</code>. Default pitch 62°, user adjustable 45–75°.</li>
+  <li><strong>Terrain clearance.</strong> Sample the DEM at the camera position. If the camera is less than 150 m above the ground, raise it. Then smooth the altitude series too, so it rises gently before the ridge instead of popping up.</li>
+  <li><strong>Intro and outro.</strong> Intro eases (cubic in-out) from an overview of the whole route (pitch 30°, distance fitting the bounding box) to the first chase position. Outro eases back to the overview and adds a slow 30° orbit.</li>
+</ol>
+<script type="text/plain" class="code" data-cap="src/core/map/applyFrame.ts">
+import type { Map, GeoJSONSource } from 'maplibre-gl';
+import { LngLat } from 'maplibre-gl';
+import { progressGradient } from './route';
+
+export function applyFrame(map: Map, s: FrameState) {
+  const c = s.camera;
+  // Place the camera at an exact 3D position and aim it at the target
+  const opts = map.calculateCameraOptionsFromTo(
+    new LngLat(c.lon, c.lat), c.alt,
+    new LngLat(c.tLon, c.tLat), c.tAlt,
+  );
+  map.jumpTo(opts);                       // never easeTo/flyTo: frames must be exact
+  map.setPaintProperty('route-done', 'line-gradient', progressGradient(s.progress));
+  (map.getSource('dot') as GeoJSONSource).setData(pointFeature([s.lon, s.lat]));
+}
+</script>
+<div class="note"><p><strong>Check during the prototype.</strong> <code>calculateCameraOptionsFromTo</code> is MapLibre’s way of turning “camera here, looking there” into zoom, pitch and bearing. Confirm its exact signature in the v5 API docs. If it ever misbehaves near very steep terrain, the fallback is to compute <code>center</code>, <code>zoom</code>, <code>pitch</code> and <code>bearing</code> yourself and pass them to <code>jumpTo</code>.</p></div>
+
+<h3 id="lld-overlays">Overlays</h3>
+<p>Overlays are drawn with the Canvas 2D API by one function, used by both preview and export. Positions and sizes are stored as fractions of the frame (0–1), so one layout works at any resolution, and the aspect ratio is part of the layout.</p>
+<script type="text/plain" class="code" data-cap="src/core/overlays/schema.ts">
+import { z } from 'zod';
+
+export const Widget = z.object({
+  id: z.string(),
+  type: z.enum(['speed', 'pace', 'distance', 'elapsed', 'movingTime', 'clock',
+                'elevation', 'gain', 'grade', 'heartRate', 'elevationProfile',
+                'title', 'attribution']),
+  x: z.number().min(0).max(1), y: z.number().min(0).max(1),   // top-left
+  w: z.number().min(0.02).max(1), h: z.number().min(0.02).max(1),
+  style: z.object({
+    font: z.enum(['Archivo', 'Inter', 'Oswald']).default('Archivo'),
+    color: z.string().default('#FFFFFF'),
+    background: z.string().default('rgba(0,0,0,0.35)'),
+    radius: z.number().default(0.15),       // fraction of widget height
+    showLabel: z.boolean().default(true),
+    units: z.enum(['metric', 'imperial']).default('metric'),
+    decimals: z.number().int().min(0).max(2).default(1),
+  }),
+  text: z.string().optional(),               // for 'title'
+});
+
+export const Layout = z.object({
+  version: z.literal(1),
+  aspect: z.enum(['9:16', '16:9', '1:1', '4:5']),
+  widgets: z.array(Widget),
+});
+export type Layout = z.infer<typeof Layout>;
+</script>
+<script type="text/plain" class="code" data-cap="src/core/overlays/render.ts">
+export function drawOverlays(ctx: CanvasRenderingContext2D, layout: Layout,
+                             frame: FrameState, track: Track, W: number, H: number) {
+  for (const w of layout.widgets) {
+    const box = { x: w.x * W, y: w.y * H, w: w.w * W, h: w.h * H };
+    WIDGETS[w.type](ctx, box, w, frame, track);   // one draw function per type
+  }
+}
+// 'attribution' is added automatically to every layout, cannot be deleted,
+// and has a minimum size so it stays legible in the exported video.
+</script>
+<ul>
+  <li><strong>Number widgets</strong> (speed, distance and so on): rounded rectangle background, small label, big tabular-figure number. Set <code>ctx.font</code> with <code>font-variant-numeric</code> effect by choosing a font with tabular figures, so digits do not jitter as they change.</li>
+  <li><strong>Elevation profile:</strong> precompute the profile as a <code>Path2D</code> once per layout size; each frame only draws the cached path, a filled clip up to the current distance, and a marker. Cheap enough at 60 fps.</li>
+  <li><strong>Fonts:</strong> ship the font files in <code>public/fonts</code>, register them with the <code>FontFace</code> API, and <code>await document.fonts.load('700 64px Archivo')</code> for each font in the layout before export starts. Otherwise the first frames may render in a fallback font.</li>
+  <li><strong>Editor:</strong> the preview shows the overlay canvas, and when editing, transparent <code>react-rnd</code> boxes sit on top of each widget. Dragging updates the layout state, which redraws the canvas. Presets are saved to IndexedDB, validated with zod on load.</li>
+</ul>
+
+<h3 id="lld-preview">Preview loop</h3>
+<p>The preview stacks two elements: the MapLibre container, and a transparent overlay canvas positioned exactly on top of it with CSS. A <code>requestAnimationFrame</code> loop advances the frame index by real elapsed time and calls <code>applyFrame</code> and <code>drawOverlays</code>. It never waits for tiles. A scrubber bar sets the frame index directly. Before playing, a quick warm-up pass (below) loads tiles so the first playback is smooth.</p>
+
+<h3 id="lld-export">Video export</h3>
+<p>Export uses a second, hidden map instance sized to the output resolution in CSS pixels (for example 1080 × 1920 with <code>pixelRatio: 1</code>), placed under a full-screen “Exporting…” panel so the user does not see it but the browser still renders it. Do not use <code>display: none</code>: a hidden map does not render.</p>
+<script type="text/plain" class="code" data-cap="src/core/export/encode.ts">
+import { Output, Mp4OutputFormat, BufferTarget, CanvasSource, QUALITY_HIGH, canEncodeVideo } from 'mediabunny';
+
+function waitForIdle(map: Map, timeoutMs = 10_000): Promise<void> {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, timeoutMs);        // never hang forever on a missing tile
+    map.once('idle', () => { clearTimeout(timer); resolve(); });
+    map.triggerRepaint();
+  });
+}
+
+export async function exportVideo(map: Map, timeline: Timeline, layout: Layout, track: Track,
+                                  W: number, H: number, onProgress: (p: number) => void) {
+  if (!(await canEncodeVideo('avc'))) throw new Error('This device cannot encode H.264 video.');
+
+  const out = document.createElement('canvas');
+  out.width = W; out.height = H;
+  const ctx = out.getContext('2d')!;
+
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
+                              target: new BufferTarget() });
+  const video = new CanvasSource(out, { codec: 'avc', bitrate: QUALITY_HIGH });
+  output.addVideoTrack(video, { frameRate: timeline.fps });
+  await output.start();
+
+  const { fps, frames } = timeline;
+  for (let f = 0; f < frames.length; f++) {
+    applyFrame(map, frames[f]);
+    await waitForIdle(map);                               // all tiles loaded and drawn
+    ctx.drawImage(map.getCanvas(), 0, 0, W, H);
+    drawOverlays(ctx, layout, frames[f], track, W, H);
+    await video.add(f / fps, 1 / fps);                    // timestamp, duration in seconds
+    if (f % 10 === 0) onProgress(f / frames.length);
+  }
+  await output.finalize();
+  return output.target.buffer!;                           // ArrayBuffer containing the MP4
+}
+</script>
+<p>Under the hood, <code>CanvasSource</code> creates a WebCodecs <code>VideoFrame</code> from the canvas and feeds a hardware <code>VideoEncoder</code>; <code>Mp4OutputFormat</code> writes the container. Check Mediabunny’s docs for current option names when you start.</p>
+<h4>Warm-up pass</h4>
+<p>Before the real export, step through every 15th frame calling <code>applyFrame</code> and <code>waitForIdle</code>, without encoding. This pulls all needed tiles into MapLibre’s cache (and the WebView’s HTTP cache), so the real pass rarely waits on the network. Show it as the first 20% of the progress bar.</p>
+<h4>Output presets</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>Preset</th><th>Size</th><th>FPS</th><th>Bitrate</th></tr></thead>
+<tbody>
+<tr><td>Story / Reel (default)</td><td>1080 × 1920</td><td>30</td><td>about 10 Mbps</td></tr>
+<tr><td>Landscape</td><td>1920 × 1080</td><td>30</td><td>about 10 Mbps</td></tr>
+<tr><td>Square</td><td>1080 × 1080</td><td>30</td><td>about 8 Mbps</td></tr>
+<tr><td>Quick</td><td>720 × 1280</td><td>30</td><td>about 5 Mbps</td></tr>
+</tbody></table></div>
+<p>A 30 s video at 10 Mbps is about 38 MB, which comfortably fits in memory as a buffer. For videos over a minute, switch to Mediabunny’s <code>StreamTarget</code> and write chunks to disk as they are produced.</p>
+
+<h3 id="lld-android">Android shell</h3>
+<h4>Manifest changes</h4>
+<p>Capacitor generates <code>android/app/src/main/AndroidManifest.xml</code>. Add two intent filters to <code>MainActivity</code>. GPX files are labelled inconsistently by different apps, so several MIME types are accepted and the content is validated in code.</p>
+<script type="text/plain" class="code" data-cap="AndroidManifest.xml (inside the existing MainActivity element)">
+<!-- Capacitor's default MainActivity already uses launchMode="singleTask" -->
+<intent-filter>
+  <action android:name="android.intent.action.SEND" />
+  <category android:name="android.intent.category.DEFAULT" />
+  <data android:mimeType="application/gpx+xml" />
+  <data android:mimeType="application/xml" />
+  <data android:mimeType="text/xml" />
+  <data android:mimeType="application/octet-stream" />
+</intent-filter>
+<intent-filter>
+  <action android:name="android.intent.action.VIEW" />
+  <category android:name="android.intent.category.DEFAULT" />
+  <data android:scheme="content" />
+  <data android:mimeType="application/gpx+xml" />
+  <data android:mimeType="application/octet-stream" />
+</intent-filter>
+</script>
+<p>In <code>android/variables.gradle</code>, set <code>minSdkVersion = 29</code>.</p>
+
+<h4>The custom plugin</h4>
+<script type="text/plain" class="code" data-cap="android/app/src/main/java/…/FlyoverNativePlugin.kt">
+package com.omkar.flyover
+
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.view.WindowManager
+import androidx.core.content.IntentCompat
+import com.getcapacitor.*
+import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.File
+
+@CapacitorPlugin(name = "FlyoverNative")
+class FlyoverNativePlugin : Plugin() {
+
+  // Cold start: app launched by a share
+  override fun load() { handleIntent(activity.intent) }
+
+  // Warm start: app already open, new share arrives
+  override fun handleOnNewIntent(intent: Intent) {
+    super.handleOnNewIntent(intent)
+    handleIntent(intent)
+  }
+
+  private fun handleIntent(intent: Intent?) {
+    val uri: Uri = when (intent?.action) {
+      Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+      Intent.ACTION_VIEW -> intent.data
+      else -> null
+    } ?: return
+    try {
+      val text = context.contentResolver.openInputStream(uri)
+        ?.bufferedReader()?.use { it.readText() } ?: return
+      if (!text.contains("<gpx", ignoreCase = true)) {
+        notifyListeners("gpxError", JSObject().put("message", "That file is not a GPX track."), true)
+        return
+      }
+      val data = JSObject().put("name", displayName(uri)).put("gpx", text)
+      // retainUntilConsumed = true: delivered even if JS registers its listener later
+      notifyListeners("gpxReceived", data, true)
+    } catch (e: Exception) {
+      notifyListeners("gpxError", JSObject().put("message", e.message ?: "Could not read the file."), true)
+    }
+  }
+
+  private fun displayName(uri: Uri): String =
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+      ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "activity.gpx"
+
+  @PluginMethod
+  fun saveVideoToGallery(call: PluginCall) {
+    val path = call.getString("path") ?: return call.reject("path is required")
+    val src = File(Uri.parse(path).path ?: return call.reject("bad path"))
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+      put(MediaStore.Video.Media.DISPLAY_NAME, src.name)
+      put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+      put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Flyover")
+      put(MediaStore.Video.Media.IS_PENDING, 1)        // hidden from gallery until fully written
+    }
+    val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+      ?: return call.reject("Could not create gallery entry")
+    resolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
+    values.clear(); values.put(MediaStore.Video.Media.IS_PENDING, 0)
+    resolver.update(uri, values, null, null)
+    // keep the cache file: the share sheet uses it; old cache files are cleaned on next start
+    call.resolve(JSObject().put("uri", uri.toString()))
+  }
+
+  @PluginMethod
+  fun setKeepAwake(call: PluginCall) {
+    val on = call.getBoolean("on", false) ?: false
+    activity.runOnUiThread {
+      if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    call.resolve()
+  }
+}
+</script>
+<script type="text/plain" class="code" data-cap="MainActivity.kt: register the plugin">
+class MainActivity : BridgeActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    registerPlugin(FlyoverNativePlugin::class.java)   // must come before super.onCreate
+    super.onCreate(savedInstanceState)
+  }
+}
+</script>
+<script type="text/plain" class="code" data-cap="src/native/flyover.ts">
+import { registerPlugin, Capacitor, type PluginListenerHandle } from '@capacitor/core';
+
+export interface FlyoverNativePlugin {
+  saveVideoToGallery(o: { path: string }): Promise<{ uri?: string; localId?: string }>;  // Android: uri, iOS: localId
+  setKeepAwake(o: { on: boolean }): Promise<void>;
+  addListener(e: 'gpxReceived', cb: (d: { name: string; gpx: string }) => void): Promise<PluginListenerHandle>;
+  addListener(e: 'gpxError', cb: (d: { message: string }) => void): Promise<PluginListenerHandle>;
+}
+export const FlyoverNative = registerPlugin<FlyoverNativePlugin>('FlyoverNative');
+export const isNative = Capacitor.isNativePlatform();   // false in desktop Chrome during development
+
+// In app startup:
+if (isNative) {
+  FlyoverNative.addListener('gpxReceived', ({ name, gpx }) => loadGpx(name, gpx));
+  FlyoverNative.addListener('gpxError', ({ message }) => showError(message));
+}
+</script>
+
+<h3 id="lld-ios">iOS shell</h3>
+<p>Same plugin name, same TypeScript interface, so the web code does not care which platform it runs on. Native files live in <code>ios/App/App/</code> inside the Xcode project.</p>
+
+<h4>Info.plist: register GPX as a document type</h4>
+<p>Open <code>ios/App/App/Info.plist</code> in Xcode (right-click → Open As → Source Code) and add these keys inside the top-level <code>&lt;dict&gt;</code>. With them, any app sharing a <code>.gpx</code> file shows GPX Flyover in the share sheet’s app row, and tapping a GPX file in Files offers it.</p>
+<script type="text/plain" class="code" data-cap="ios/App/App/Info.plist (additions)">
+<key>CFBundleDocumentTypes</key>
+<array>
+  <dict>
+    <key>CFBundleTypeName</key><string>GPS Exchange Format</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key>
+    <array><string>com.topografix.gpx</string></array>
+  </dict>
+</array>
+<key>UTImportedTypeDeclarations</key>
+<array>
+  <dict>
+    <key>UTTypeIdentifier</key><string>com.topografix.gpx</string>
+    <key>UTTypeDescription</key><string>GPS Exchange Format</string>
+    <key>UTTypeConformsTo</key><array><string>public.xml</string></array>
+    <key>UTTypeTagSpecification</key>
+    <dict>
+      <key>public.filename-extension</key><array><string>gpx</string></array>
+      <key>public.mime-type</key><array><string>application/gpx+xml</string></array>
+    </dict>
+  </dict>
+</array>
+<!-- iOS copies shared files into the app's Inbox instead of editing them in place -->
+<key>LSSupportsOpeningDocumentsInPlace</key><false/>
+<!-- Shown in the permission prompt the first time a video is saved -->
+<key>NSPhotoLibraryAddUsageDescription</key>
+<string>GPX Flyover saves your exported flyover videos to Photos.</string>
+</script>
+<p>Do not register generic <code>public.xml</code> as a document type to catch oddly labelled files: your app would then appear for every XML file on the phone. Unusual source apps are better handled by the in-app picker, or by a Share Extension later.</p>
+
+<h4>The custom plugin in Swift</h4>
+<script type="text/plain" class="code" data-cap="ios/App/App/FlyoverNativePlugin.swift">
+import Foundation
+import Capacitor
+import Photos
+import UIKit
+
+@objc(FlyoverNativePlugin)
+public class FlyoverNativePlugin: CAPPlugin, CAPBridgedPlugin {
+  public let identifier = "FlyoverNativePlugin"
+  public let jsName = "FlyoverNative"                 // same name as on Android
+  public let pluginMethods: [CAPPluginMethod] = [
+    CAPPluginMethod(name: "saveVideoToGallery", returnType: CAPPluginReturnPromise),
+    CAPPluginMethod(name: "setKeepAwake", returnType: CAPPluginReturnPromise),
+  ]
+
+  public override func load() {
+    // Capacitor's AppDelegate posts this when iOS asks the app to open a file
+    NotificationCenter.default.addObserver(self, selector: #selector(handleOpenUrl(_:)),
+                                           name: .capacitorOpenURL, object: nil)
+  }
+
+  @objc func handleOpenUrl(_ notification: Notification) {
+    guard let obj = notification.object as? [String: Any?],
+          let url = obj["url"] as? URL, url.isFileURL else { return }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do {
+      let text = try String(contentsOf: url, encoding: .utf8)
+      guard text.range(of: "<gpx", options: .caseInsensitive) != nil else {
+        notifyListeners("gpxError", data: ["message": "That file is not a GPX track."], retainUntilConsumed: true)
+        return
+      }
+      notifyListeners("gpxReceived", data: ["name": url.lastPathComponent, "gpx": text],
+                      retainUntilConsumed: true)
+    } catch {
+      notifyListeners("gpxError", data: ["message": error.localizedDescription], retainUntilConsumed: true)
+    }
+  }
+
+  @objc func saveVideoToGallery(_ call: CAPPluginCall) {
+    guard let path = call.getString("path"), let url = URL(string: path) else {
+      call.reject("path is required"); return
+    }
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+      guard status == .authorized || status == .limited else {
+        call.reject("Photos access is off. Turn it on in Settings → GPX Flyover → Photos."); return
+      }
+      var localId: String?
+      PHPhotoLibrary.shared().performChanges({
+        let req = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+        localId = req?.placeholderForCreatedAsset?.localIdentifier
+      }) { ok, err in
+        if ok { call.resolve(["localId": localId ?? ""]) }
+        else { call.reject(err?.localizedDescription ?? "Could not save to Photos") }
+      }
+    }
+  }
+
+  @objc func setKeepAwake(_ call: CAPPluginCall) {
+    let on = call.getBool("on") ?? false
+    DispatchQueue.main.async {
+      UIApplication.shared.isIdleTimerDisabled = on
+      call.resolve()
+    }
+  }
+}
+</script>
+
+<h4>Register the plugin</h4>
+<p>Plugins that live inside your own app (rather than an npm package) are registered from a small view controller subclass.</p>
+<script type="text/plain" class="code" data-cap="ios/App/App/FlyoverViewController.swift">
+import Capacitor
+
+class FlyoverViewController: CAPBridgeViewController {
+  override open func capacitorDidLoad() {
+    bridge?.registerPluginInstance(FlyoverNativePlugin())
+  }
+}
+</script>
+<ol>
+  <li>In Xcode, add both Swift files to the <em>App</em> target (File → Add Files, tick “App” under targets).</li>
+  <li>Open <code>Main.storyboard</code>, select the view controller, and in the Identity inspector on the right set <em>Custom Class</em> to <code>FlyoverViewController</code>.</li>
+  <li>In the App target’s <em>General</em> tab, set <em>Minimum Deployments</em> to iOS 17.0.</li>
+</ol>
+<div class="note"><p><strong>Test the cold start.</strong> Share a GPX while the app is fully closed. The plugin uses <code>retainUntilConsumed</code> so the event waits for the web listener, but confirm the open-URL notification is not posted before the plugin has loaded. If it is, store the URL in the AppDelegate and have the plugin read it in <code>load()</code>. Also confirm the notification object’s shape against Capacitor’s current iOS source; it is what the official App plugin uses for <code>appUrlOpen</code>.</p></div>
+
+<h3 id="lld-save">Saving and sharing the video</h3>
+<p>The MP4 exists as an <code>ArrayBuffer</code> in the WebView. Capacitor’s bridge passes strings, so it moves in base64 chunks of about 1 MB into the app’s cache folder, then the plugin copies it into the Android gallery or iOS Photos. The same TypeScript runs on both platforms.</p>
+<script type="text/plain" class="code" data-cap="src/core/export/save.ts">
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+
+const CHUNK = 1024 * 1024;
+
+async function toBase64(buf: ArrayBuffer): Promise<string> {
+  const url = await new Promise<string>(res => {
+    const r = new FileReader(); r.onload = () => res(r.result as string);
+    r.readAsDataURL(new Blob([buf]));
+  });
+  return url.slice(url.indexOf(',') + 1);
+}
+
+export async function saveVideo(mp4: ArrayBuffer, fileName: string) {
+  if (!isNative) {                                   // desktop dev: plain download
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([mp4], { type: 'video/mp4' }));
+    a.download = fileName; a.click(); return;
+  }
+  await Filesystem.writeFile({ path: fileName, directory: Directory.Cache, data: '' });
+  for (let i = 0; i < mp4.byteLength; i += CHUNK) {
+    await Filesystem.appendFile({ path: fileName, directory: Directory.Cache,
+                                  data: await toBase64(mp4.slice(i, i + CHUNK)) });
+  }
+  const { uri: cacheUri } = await Filesystem.getUri({ path: fileName, directory: Directory.Cache });
+  await FlyoverNative.saveVideoToGallery({ path: cacheUri });   // Android: MediaStore, iOS: Photos
+  return cacheUri;                                   // keep the cache copy for sharing
+}
+
+// Works on both platforms with the file:// URI of the cached copy.
+// On app start, delete cached .mp4 files older than a day (Filesystem.readdir + deleteFile).
+export const shareVideo = (cacheUri: string) => Share.share({ files: [cacheUri] });
+</script>
+<div class="note"><p><strong>Why not just a download link on the phone?</strong> Inside an Android or iOS WebView, <code>&lt;a download&gt;</code> does not reliably save anything; the app has to handle files natively. The chunked write plus a native save is the reliable route and lands the video in the Android gallery under Movies/Flyover, or in iOS Photos.</p></div>
+</section>
+
+<section id="perf">
+<h2>Performance plan</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Area</th><th>Target on a mid-range phone</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>GPX processing (20k points)</td><td>Under 1 s</td><td>Worker, typed arrays, DEM tiles cached in memory</td></tr>
+<tr><td>Live preview</td><td>30 fps or better</td><td>Pitch capped at 75°, sky fog hides far tiles, warm-up pass before play, preview pixel ratio at most 2</td></tr>
+<tr><td>Export, warm cache</td><td>Around 1–2× video length</td><td>Warm-up pass, large tile cache, hardware H.264, no DOM work per frame</td></tr>
+<tr><td>Export, first run</td><td>A few minutes at most</td><td>Network bound; progress bar shows warm-up and encoding separately</td></tr>
+<tr><td>Memory</td><td>Under 600 MB peak</td><td>One export at a time, buffer target only for short videos</td></tr>
+</tbody></table></div>
+<p>These are design targets, not measurements. Phase 2 adds an on-screen fps counter and an export timer so you can measure on your phone before investing further.</p>
+<h4>Things that quietly kill performance</h4>
+<ul>
+  <li>Calling <code>easeTo</code> or <code>flyTo</code> per frame: they start their own animations. Always <code>jumpTo</code>.</li>
+  <li>Updating route geometry with <code>setData</code> per frame for long routes. The gradient approach avoids it.</li>
+  <li>DOM markers or HTML overlays in the export path. They are not captured and they trigger layout.</li>
+  <li>Reading pixels from WebGL with <code>getImageData</code>. Only use <code>drawImage(map.getCanvas())</code> into a 2D canvas.</li>
+  <li>Letting the screen sleep. Both Android and iOS pause the WebView and the export stalls. <code>setKeepAwake</code> fixes it.</li>
+  <li>On iOS, using too much memory. WebKit kills the page’s process outright if memory runs high, and the app shows a blank screen. Destroy the preview map with <code>map.remove()</code> before creating the export map, keep the tile cache moderate, and use <code>StreamTarget</code> for anything longer than 30 s.</li>
+</ul>
+</section>
+
+<section id="licensing">
+<h2>Licensing and attribution</h2>
+<p>Every exported video gets a fixed attribution line in the bottom corner, built from the sources actually used:</p>
+<pre><code>OpenFreeMap © OpenMapTiles Data from OpenStreetMap · Terrain: Mapzen Terrain Tiles (SRTM, 3DEP, EU-DEM and others)
++ when satellite is on: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)</code></pre>
+<ul>
+  <li>OpenFreeMap requires this attribution in video; MapLibre’s automatic on-screen credit does not reach the video because the app draws its own.</li>
+  <li>The terrain tiles combine several datasets; copy the exact required text from the tilezen/joerd attribution document.</li>
+  <li>OpenFreeMap is a free, community-funded service. If your usage grows, consider donating or self-hosting with Protomaps PMTiles.</li>
+  <li>Keep an in-app “Map data credits” screen with the full texts and links, since links cannot be clicked in a video.</li>
+</ul>
+<div class="ok"><p><strong>Why this matters.</strong> Mapbox’s product terms forbid using its map content in internet-distributed video except incidentally while promoting your app, unless you buy video rights. These open sources only ask for credit, so you can post your flyovers anywhere.</p></div>
+</section>
+
+<section id="devenv">
+<h2>Dev environment</h2>
+<h3>Web side, desktop only (phases 1–4)</h3>
+<script type="text/plain" class="code">
+npm create vite@latest gpx-flyover -- --template react-ts
+cd gpx-flyover
+npm i maplibre-gl @tmcw/togeojson @turf/distance @turf/bearing @turf/destination @turf/bbox \
+      mediabunny comlink zod zustand react-rnd idb-keyval
+npm i -D vitest
+npm run dev        # open in desktop Chrome; drag a GPX onto the page
+</script>
+<h3>Android side (phase 5 onward)</h3>
+<ol>
+  <li>Install Android Studio (current stable). On first launch let it install the SDK and an emulator image. It includes the Java runtime you need.</li>
+  <li>On your phone: Settings → About phone → tap <em>Build number</em> seven times to enable Developer options. Then Settings → Developer options → turn on <em>USB debugging</em>. Plug the phone in and accept the prompt.</li>
+  <li>Add Capacitor to the project:
+<script type="text/plain" class="code">
+npm i @capacitor/core @capacitor/android @capacitor/filesystem @capacitor/share
+npm i -D @capacitor/cli
+npx cap init "GPX Flyover" com.omkar.flyover --web-dir dist
+npx cap add android
+npm run build && npx cap sync android
+npx cap run android          # builds, installs and launches on the connected phone
+</script></li>
+  <li>For fast iteration, run with live reload so the phone loads from your Vite dev server: <code>npx cap run android -l --external</code>. Phone and laptop must be on the same Wi-Fi.</li>
+  <li>Debug: open <code>chrome://inspect</code> in desktop Chrome, find the app’s WebView under your device, click <em>inspect</em>. Native logs are in Android Studio’s Logcat panel, filtered by your package name.</li>
+  <li>Install permanently without a cable: in Android Studio, Build → Build APK, then copy the <code>.apk</code> to the phone and open it (allow “install unknown apps” for your file manager). No Play Store account needed for personal use.</li>
+</ol>
+
+<h3>iOS side (phase 6 onward, on the Mac)</h3>
+<ol>
+  <li>Finish the Xcode, iPhone and Apple ID steps in <a href="#prereq">Prerequisites</a>.</li>
+  <li>Add the iOS platform to the same project:
+<script type="text/plain" class="code">
+npm i @capacitor/ios
+npx cap add ios
+npm run build && npx cap sync ios
+npx cap open ios             # opens ios/App in Xcode
+</script></li>
+  <li><strong>Signing, once:</strong> in Xcode select the <em>App</em> project in the left sidebar → <em>App</em> target → <em>Signing &amp; Capabilities</em>. Tick <em>Automatically manage signing</em>, pick your Team (your Personal Team or paid team), and check the Bundle Identifier is <code>com.omkar.flyover</code>.</li>
+  <li><strong>Run on the iPhone:</strong> choose your iPhone in the device menu at the top of Xcode and press the Run button. Or from the terminal: <code>npx cap run ios</code> and pick the device.</li>
+  <li><strong>First run with a free Personal Team:</strong> iOS refuses to open the app until you trust the developer: on the iPhone, Settings → General → VPN &amp; Device Management → your Apple ID → Trust.</li>
+  <li><strong>Live reload:</strong> <code>npx cap run ios -l --external</code> loads from your Vite dev server; Mac and iPhone on the same Wi-Fi.</li>
+  <li><strong>Debug:</strong> with the app open on the phone, on the Mac choose Safari → Develop → your iPhone → the app’s page. You get the console, network, and timelines. Native logs appear in Xcode’s console at the bottom. If the app does not show up in the Develop menu, check that the build is a debug build; iOS 16.4 and later only allow inspecting WebViews that the app marks inspectable, which Capacitor does for debug builds.</li>
+  <li><strong>Before the 7-day expiry</strong> on a free team, plug in and press Run again to reinstall.</li>
+</ol>
+</section>
+
+<section id="phases">
+<h2>Build phases</h2>
+<ol class="phases">
+  <li><h4>Map and route on desktop</h4>
+    <p>Vite app, drop a GPX, parse, draw route on MapLibre with OpenFreeMap style and 3D terrain. <em>Done when</em> three fixture tracks (run, ride, hike) display correctly with terrain.</p></li>
+  <li><h4>Track pipeline and animated flyover</h4>
+    <p>Worker pipeline, DEM sampler, timeline, camera planner, preview loop with scrubber, fps counter. <em>Done when</em> a mountain hike plays smoothly at 30+ fps on desktop with no camera jerks on switchbacks.</p></li>
+  <li><h4>Overlays</h4>
+    <p>Widget renderers, default layouts per aspect ratio, bundled fonts, attribution widget. <em>Done when</em> stats match Strava’s numbers for the same activity within a few percent.</p></li>
+  <li><h4>Export on desktop</h4>
+    <p>Hidden export map, warm-up pass, WebCodecs + Mediabunny, download. Then open the dev build in Chrome on the Android phone and Safari on the iPhone to check WebGL and WebCodecs on real hardware before any native work. Phones need HTTPS for these APIs, so serve with <code>vite --host</code> plus the <code>@vitejs/plugin-basic-ssl</code> plugin and accept the certificate warning. <em>Done when</em> a 30 s 1080 × 1920 MP4 plays in VLC and on both phones with no dropped or half-loaded frames.</p></li>
+  <li><h4>Android shell</h4>
+    <p>Capacitor project, intent filters, FlyoverNative plugin, save to gallery, share, keep awake. <em>Done when</em> sharing a GPX from a file manager and from Strava opens the app with the track loaded, and the exported video appears in the gallery.</p></li>
+  <li><h4>iOS shell</h4>
+    <p>First hour: confirm <code>isSecureContext</code>, WebGL 2 and <code>canEncodeVideo('avc')</code> inside the app’s WKWebView. Then Info.plist document types, the Swift plugin, save to Photos, share, keep awake. <em>Done when</em> sharing a GPX from the Files app and from another app’s share sheet opens GPX Flyover with the track loaded, including from a cold start, and the exported video appears in Photos.</p></li>
+  <li><h4>On-device performance pass</h4>
+    <p>Measure fps and export time on both phones: chrome://inspect’s performance panel for Android, Safari Web Inspector’s Timelines for iOS. Tune pitch, tile cache, preview pixel ratio, and watch iOS memory. <em>Done when</em> targets in the performance table are met on both, or consciously adjusted per platform.</p></li>
+  <li><h4>Layout editor and presets</h4>
+    <p>Drag and resize widgets, style controls, save and load presets, satellite toggle, video length and timing mode settings. <em>Done when</em> a custom layout survives an app restart and exports exactly as previewed.</p></li>
+</ol>
+</section>
+
+<section id="risks">
+<h2>Risks and fallbacks</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Risk</th><th>Likelihood</th><th>Fallback</th></tr></thead>
+<tbody>
+<tr><td>WebCodecs or H.264 encoding missing in the phone’s WebView</td><td>Low on current Android</td><td>Check with <code>canEncodeVideo</code> at startup. Fallback: send frames as JPEG to a native MediaCodec encoder via the plugin, or record in real time with <code>canvas.captureStream()</code> + <code>MediaRecorder</code> (WebM, less smooth).</td></tr>
+<tr><td>OpenFreeMap downtime</td><td>Low</td><td>Make the style URL configurable. Backup: a Protomaps PMTiles file on Cloudflare R2 with the <code>pmtiles</code> protocol plugin for MapLibre.</td></tr>
+<tr><td>Terrain looks flat on city runs</td><td>High for flat areas</td><td>Expected with 30 m data. Raise exaggeration automatically when the route’s elevation range is small; lower the pitch.</td></tr>
+<tr><td>Export stalls when the user leaves the app</td><td>Medium</td><td>Keep-awake flag, a clear “keep the app open” message, and resume from the last encoded frame is not supported in v1, so restart cleanly.</td></tr>
+<tr><td>GPU memory limits at 1080 × 1920 on older phones</td><td>Low to medium</td><td>Offer the 720p preset; read <code>MAX_TEXTURE_SIZE</code> from WebGL and cap the export size.</td></tr>
+<tr><td>Strange GPX files (multiple segments, missing time, garbage elevation)</td><td>High</td><td>Covered by the cleaning step; build a fixture folder of odd files and unit-test against it.</td></tr>
+<tr><td>WebCodecs unavailable in the iOS WebView, or <code>capacitor://localhost</code> not treated as a secure context</td><td>Low to medium; check first</td><td>Verify in phase 6’s first hour with a test page printing <code>isSecureContext</code> and <code>canEncodeVideo('avc')</code>. Fallback: a native encoder in the Swift plugin using <code>AVAssetWriter</code>, fed frames from the WebView.</td></tr>
+<tr><td>iOS memory kills during export</td><td>Medium on older iPhones</td><td>Remove the preview map before export, 720p preset, stream the MP4 to disk, cap the tile cache.</td></tr>
+<tr><td>Free Apple ID installs expire after 7 days</td><td>Certain on the free tier</td><td>Reinstall from Xcode weekly, or join the paid program for year-long installs and TestFlight.</td></tr>
+<tr><td>A source app shares GPX on iOS without a proper file type</td><td>Medium</td><td>In-app picker as the universal path; Share Extension later if a specific app you use needs it.</td></tr>
+<tr><td>Library API drift (MapLibre v5, Mediabunny)</td><td>Medium</td><td>Pin versions; the code in this document should be checked against current docs during phases 1 and 4.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="sync">
+<h2>Sync (version 2)</h2>
+<p>Version 1 takes GPX files in by hand. Version 2 adds a library screen that shows your recent activities from connected services, so you can tap one and get a flyover without exporting anything. This section plans that work; none of it is needed for version 1.</p>
+<div class="warn"><p><strong>Read this first: Strava’s API may not be free for you.</strong> Strava rebuilt its developer program on June 1, 2026. Several independent write-ups of the new terms report that creating an API app now requires the developer to hold a Strava subscription. Strava’s own rate-limit page confirms the new capacity ladder but does not state the subscription rule on that page, so check the current API Agreement at <a href="https://www.strava.com/legal/api">strava.com/legal/api</a> before planning around it. If it holds, a “free Strava alternative” cannot pull from Strava without paying Strava. The fallback paths below (Health Connect, Apple Health, Garmin’s Personal API, manual GPX) avoid that.</p></div>
+
+<h3 id="sync-sources">Which sources, and how each is reached</h3>
+<p>Most of these companies do not offer an open API. The practical route is often the phone’s health database, which the fitness apps already write into.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Source</th><th>Route</th><th>Gets GPS track?</th><th>Needs backend?</th><th>Access</th></tr></thead>
+<tbody>
+<tr><td>Strava</td><td>Strava API v3 over OAuth 2.0</td><td>Yes, via activity streams</td><td>Yes, a tiny one, to keep the client secret off the phone</td><td>Self-serve app, single-player by default; possible subscription requirement</td></tr>
+<tr><td>Garmin</td><td>Garmin Connect <em>Personal API</em> with a key you create yourself</td><td>To verify in the API reference</td><td>No</td><td>Self-serve, personal use only</td></tr>
+<tr><td>Garmin, for other users</td><td>Garmin Connect Developer Program, Activity API</td><td>Yes, FIT, GPX or TCX files</td><td>Yes, Garmin pushes or pings your server</td><td>Application and approval required</td></tr>
+<tr><td>Samsung Health</td><td>Android <em>Health Connect</em>, which Samsung Health can write to</td><td>Yes, if the source app writes routes (verify for Samsung)</td><td>No, all on device</td><td>User grants permission on the phone</td></tr>
+<tr><td>Apple Watch and apps writing to Apple Health</td><td>iOS <em>HealthKit</em> workouts and workout routes</td><td>Yes, for workouts that include a route</td><td>No, all on device</td><td>User grants permission on the phone</td></tr>
+<tr><td>Anything else</td><td>GPX file, as in version 1</td><td>Yes</td><td>No</td><td>None</td></tr>
+</tbody></table></div>
+<p>The health databases are also an indirect route to other brands: if Garmin Connect, Strava or another app on your phone writes workouts with routes into Health Connect or Apple Health, the app picks them up without any account. Which apps write routes there changes over time, so test with your own devices.</p>
+
+<h3 id="sync-arch">Sync architecture</h3>
+<p>Every source becomes an adapter that produces the same <code>RawTrack</code> the GPX parser produces today. The track pipeline, camera and exporter never learn where the data came from.</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph Device["On the phone"]
+    LIB["Activity library (IndexedDB)"]
+    SM["Sync manager"]
+    FILE["File source (v1)"]
+    STR["Strava source"]
+    GAR["Garmin Personal source"]
+    HC["Health Connect source (Android, Kotlin)"]
+    HK["HealthKit source (iOS, Swift)"]
+    PIPE["Track pipeline, unchanged"]
+  end
+  subgraph Cloud["Tiny backend"]
+    W["Cloudflare Worker: OAuth token exchange and refresh"]
+  end
+  STRAPI["Strava API"]
+  GAPI["Garmin Personal API"]
+  SM --> FILE
+  SM --> STR
+  SM --> GAR
+  SM --> HC
+  SM --> HK
+  STR --> W
+  W --> STRAPI
+  STR --> STRAPI
+  GAR --> GAPI
+  SM --> LIB
+  LIB --> PIPE
+</pre>
+<script type="text/plain" class="code" data-cap="src/core/sync/types.ts">
+export interface ActivitySummary {
+  source: 'file' | 'strava' | 'garmin' | 'healthconnect' | 'healthkit';
+  sourceId: string;            // id in the source system
+  name: string;
+  sport: string;               // normalised: run, ride, hike, walk, swim, other
+  startTime: string;           // ISO 8601
+  durationS: number;
+  distanceM?: number;
+  hasRoute: boolean;           // false for treadmill, indoor, manual entries
+}
+
+export interface ActivitySource {
+  id: ActivitySummary['source'];
+  isAvailable(): Promise<boolean>;          // e.g. Health Connect installed, HealthKit present
+  isConnected(): Promise<boolean>;
+  connect(): Promise<void>;                  // OAuth flow or OS permission prompt
+  disconnect(): Promise<void>;               // revoke + delete stored tokens and cached data
+  listSince(since: Date): Promise<ActivitySummary[]>;
+  fetchTrack(sourceId: string): Promise<RawTrack>;   // same shape as the GPX parser's output
+}
+</script>
+<h4>Sync manager behaviour</h4>
+<ul>
+  <li><strong>When it runs:</strong> on app open and on pull-to-refresh in the library. No background sync in the first sync release; see the phases below for why.</li>
+  <li><strong>What it stores:</strong> activity summaries and a sync cursor (last seen start time) per source in IndexedDB. Tracks are fetched only when you open an activity, then cached, so a large history never downloads at once.</li>
+  <li><strong>Duplicates:</strong> the same run often exists in several sources (watch → Garmin → Strava → Health Connect). Treat two activities as the same when start times differ by under 60 s and distances by under 3%. Show one row with source badges, and prefer the source with the densest GPS data.</li>
+  <li><strong>Secrets on the device:</strong> OAuth tokens and the Garmin key go in the OS secure store (Android Keystore, iOS Keychain) through a Keystore/Keychain-backed Capacitor plugin or two methods added to FlyoverNative. Never in IndexedDB or localStorage.</li>
+  <li><strong>Network calls:</strong> use Capacitor’s built-in <code>CapacitorHttp.request()</code> for sync APIs. It sends requests natively, so third-party APIs that do not allow browser CORS still work. Do <em>not</em> enable its global <code>fetch</code> patch: that would also route every map tile through the bridge and slow rendering badly.</li>
+</ul>
+
+<h3 id="sync-strava">Strava</h3>
+<h4>Limits that shape the design</h4>
+<ul>
+  <li><strong>Who can connect:</strong> new apps start in “Single Player Mode” with an athlete capacity of 1, meaning only you, accessing your own data. A self-serve upgrade from the API settings raises it to 10 athletes; going beyond 10 needs Strava’s review. For a personal app, Single Player Mode is exactly right.</li>
+  <li><strong>Rate limits:</strong> by default 200 requests per 15 minutes and 2,000 per day overall, with 100 and 1,000 for non-upload endpoints. Syncing costs roughly one request per page of activities plus one per opened activity, so this is ample for one person.</li>
+  <li><strong>Terms:</strong> the API Agreement (updated June 1, 2026) governs what you may show and to whom, plus brand rules for the “Connect with Strava” button and “Powered by Strava” attribution. Read it before building, especially whether a video you post publicly of your own activity is fine under it.</li>
+</ul>
+<h4>OAuth flow on a phone</h4>
+<p>OAuth needs a client secret for the token exchange. A secret shipped inside an app can be extracted, so a tiny Cloudflare Worker holds it and does the exchange. You, as a web developer, will find this the most familiar part of the project.</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant App
+  participant Browser as System browser
+  participant Strava
+  participant W as Worker
+  App->>Browser: open strava.com/oauth/authorize with redirect_uri to the Worker
+  Browser->>Strava: user logs in, approves scope activity:read_all
+  Strava->>W: redirect with ?code=...
+  W->>Strava: POST /oauth/token with client_id, client_secret, code
+  Strava-->>W: access_token, refresh_token, expires_at
+  W->>Browser: redirect to flyover://auth/strava with a one-time handoff code
+  Browser->>App: deep link opens the app
+  App->>W: POST /strava/handoff with the code
+  W-->>App: tokens, then stored in Keychain or Keystore
+</pre>
+<ul>
+  <li><strong>Opening the login page:</strong> <code>@capacitor/browser</code>’s <code>Browser.open({ url })</code> shows a secure in-app browser tab (Chrome Custom Tab on Android, SFSafariViewController on iOS). Do not log in inside your WebView; Strava and most providers block or discourage that.</li>
+  <li><strong>Coming back to the app (deep link):</strong> register a custom URL scheme <code>flyover://</code>. On Android it is another intent filter (<code>VIEW</code>, categories <code>DEFAULT</code> and <code>BROWSABLE</code>, <code>&lt;data android:scheme="flyover" /&gt;</code>). On iOS it is a <code>CFBundleURLTypes</code> entry in Info.plist. <code>@capacitor/app</code>’s <code>appUrlOpen</code> event delivers the URL to your TypeScript, and you call <code>Browser.close()</code>.</li>
+  <li><strong>Why a one-time handoff code:</strong> putting tokens directly in the <code>flyover://</code> URL would expose them to any app that registers the same scheme. The Worker keeps tokens for about 60 seconds under a random code; the app exchanges the code once over HTTPS.</li>
+  <li><strong>Callback domain:</strong> in Strava’s API settings, set the Authorization Callback Domain to your Worker’s host, for example <code>flyover-auth.yourname.workers.dev</code>.</li>
+  <li><strong>Refresh:</strong> Strava access tokens are short-lived (hours). Before each sync, if <code>expires_at</code> is within 5 minutes, call the Worker’s <code>/strava/refresh</code>, which posts <code>grant_type=refresh_token</code> to Strava with the secret. Always store the new refresh token Strava returns.</li>
+</ul>
+<script type="text/plain" class="code" data-cap="worker/src/index.ts (Cloudflare Worker, sketch)">
+export interface Env { STRAVA_CLIENT_ID: string; STRAVA_CLIENT_SECRET: string; HANDOFF: KVNamespace; APP_KEY: string }
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+
+    if (url.pathname === '/strava/callback') {            // Strava redirects the browser here
+      const code = url.searchParams.get('code');
+      if (!code) return new Response('Strava did not return a code.', { status: 400 });
+      const tokens = await stravaToken(env, { grant_type: 'authorization_code', code });
+      const handoff = crypto.randomUUID();
+      await env.HANDOFF.put(handoff, JSON.stringify(tokens), { expirationTtl: 60 });
+      return Response.redirect(`flyover://auth/strava?handoff=${handoff}`, 302);
+    }
+
+    if (req.headers.get('x-app-key') !== env.APP_KEY) return new Response('Forbidden', { status: 403 });
+
+    if (url.pathname === '/strava/handoff' && req.method === 'POST') {
+      const { handoff } = await req.json() as { handoff: string };
+      const tokens = await env.HANDOFF.get(handoff);
+      if (!tokens) return new Response('Expired', { status: 410 });
+      await env.HANDOFF.delete(handoff);                  // single use
+      return new Response(tokens, { headers: { 'content-type': 'application/json' } });
+    }
+
+    if (url.pathname === '/strava/refresh' && req.method === 'POST') {
+      const { refresh_token } = await req.json() as { refresh_token: string };
+      return Response.json(await stravaToken(env, { grant_type: 'refresh_token', refresh_token }));
+    }
+    return new Response('Not found', { status: 404 });
+  },
+};
+
+async function stravaToken(env: Env, body: Record<string, string>) {
+  const res = await fetch('https://www.strava.com/oauth/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_id: env.STRAVA_CLIENT_ID, client_secret: env.STRAVA_CLIENT_SECRET, ...body }),
+  });
+  if (!res.ok) throw new Error(`Strava token error ${res.status}`);
+  return res.json();          // { access_token, refresh_token, expires_at, athlete, ... }
+}
+</script>
+<p>The <code>x-app-key</code> header only keeps casual strangers off your Worker; anyone with your app binary could find it. That is acceptable for a personal app. Store the secret and key with <code>wrangler secret put</code>, never in code.</p>
+<h4>Fetching activities</h4>
+<script type="text/plain" class="code" data-cap="src/core/sync/strava.ts (essentials)">
+import { CapacitorHttp } from '@capacitor/core';
+const API = 'https://www.strava.com/api/v3';
+
+// List: GET /athlete/activities?after=<epoch seconds>&per_page=50&page=1
+export async function listSince(token: string, since: Date) {
+  const res = await CapacitorHttp.get({
+    url: `${API}/athlete/activities`,
+    params: { after: String(Math.floor(since.getTime() / 1000)), per_page: '50', page: '1' },
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return (res.data as any[]).map(a => ({
+    source: 'strava', sourceId: String(a.id), name: a.name, sport: normaliseSport(a.sport_type),
+    startTime: a.start_date, durationS: a.elapsed_time, distanceM: a.distance,
+    hasRoute: Boolean(a.map?.summary_polyline),
+  }));
+}
+
+// Track: GET /activities/{id}/streams?keys=latlng,time,altitude,heartrate&key_by_type=true
+export async function fetchTrack(token: string, a: ActivitySummary): Promise<RawTrack> {
+  const res = await CapacitorHttp.get({
+    url: `${API}/activities/${a.sourceId}/streams`,
+    params: { keys: 'latlng,time,altitude,heartrate', key_by_type: 'true' },
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const s = res.data;
+  const t0 = Date.parse(a.startTime);
+  const latlng: [number, number][] = s.latlng?.data ?? [];
+  return {
+    name: a.name,
+    coords: latlng.map(([lat, lng], i) => [lng, lat, s.altitude?.data?.[i] ?? 0]),  // note lat/lng order flip
+    times: (s.time?.data ?? []).map((sec: number) => new Date(t0 + sec * 1000).toISOString()),
+    hr: s.heartrate?.data ?? latlng.map(() => null),
+  };
+}
+</script>
+<p>Watch the response headers <code>X-RateLimit-Usage</code> and <code>X-ReadRateLimit-Usage</code> and stop syncing early when close to the limit. Third-party reports also mention a Strava migration to a new base URL and header-only tokens by mid-2027; keep the base URL in one constant.</p>
+<p><strong>Later, webhooks:</strong> Strava can notify a server when you upload an activity, via a push subscription. That needs the Worker to store your device’s push token and send a notification through Firebase Cloud Messaging (Android) and APNs (iOS). It is real work for a small gain over “sync on open”, so it is the last sync phase.</p>
+
+<h3 id="sync-garmin">Garmin</h3>
+<p>Garmin has two programmes, and only one suits this app.</p>
+<ul>
+  <li><strong>Garmin Connect Personal API (use this).</strong> It lets Garmin customers access their own Garmin Connect data with a self-generated API key, while the Developer Program is aimed at organisations building integrations for many users. You create the key while logged in to Garmin Connect on the web: open the Personal API Key page, choose Create Key, accept the terms, choose an expiry period, and create.</li>
+  <li><strong>Garmin Connect Developer Program (skip for now).</strong> Its Activity API offers activity data files in FIT, GPX and TCX formats, but it requires applying and being approved, and Garmin delivers data to your server, so it needs a real backend.</li>
+</ul>
+<h4>How the Personal API is used</h4>
+<ol>
+  <li>In the app’s settings, “Connect Garmin” asks you to paste your Personal API key, then stores it in the secure store.</li>
+  <li>The key is not used directly: you call the Personal API token endpoint with the key in the Authorization header and receive an access token for the supported Connect APIs.
+<script type="text/plain" class="code">
+POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token
+Authorization: ApiKey <your-personal-api-key>
+</script></li>
+  <li>With the token, list recent activities and download each one’s track. Garmin’s Personal API reference lists the exact activity endpoints. <strong>Verify, before building, that it exposes GPS track points or a FIT/GPX download for activities.</strong> If it returns FIT files, parse them in the worker with a FIT parsing library and convert to <code>RawTrack</code>.</li>
+  <li>Keys expire on the schedule you chose (up to a year in third-party reports). Show a clear “Garmin key expired, create a new one” message when the token call fails.</li>
+</ol>
+<p>No backend is needed: the key belongs to you and stays on your phone, and calls go through <code>CapacitorHttp</code>.</p>
+
+<h3 id="sync-hc">Samsung Health, via Health Connect (Android)</h3>
+<p>Samsung does not offer an open web API for this. On Android, the practical path is <strong>Health Connect</strong>, Google’s on-device health database. Samsung Health can sync workouts into it, and your app reads them with the user’s permission. No account, no server, nothing leaves the phone. Confirm in Samsung Health’s settings (Health Connect section) that exercise data is shared, and test whether GPS routes come through for your workouts.</p>
+<h4>Permissions and setup</h4>
+<ul>
+  <li>Dependency: <code>androidx.health.connect:connect-client</code> in <code>android/app/build.gradle</code>.</li>
+  <li>Routes are protected by <code>android.permission.health.READ_EXERCISE_ROUTES</code> (plural) for reading, and you must also request the exercise session permission, since each route belongs to a session. Declare both in AndroidManifest.xml with <code>&lt;uses-permission&gt;</code>, plus <code>android.permission.health.READ_EXERCISE</code>.</li>
+  <li>Health Connect requires the app to declare an activity (or activity-alias) that shows your privacy explanation when the user taps the link in the permission screen. Follow the “Get started” guide in Android’s Health Connect docs for the current intent names.</li>
+  <li>Check availability first with <code>HealthConnectClient.getSdkStatus(context)</code>. It is built into Android 14 and later; older versions need the Health Connect app from the Play Store.</li>
+  <li>An app running in the background cannot read routes created by other apps; Health Connect returns a consent-required result instead. So route reading happens only while the app is open, which matches the sync-on-open design.</li>
+</ul>
+<script type="text/plain" class="code" data-cap="HealthConnectSource.kt (added to the FlyoverNative plugin, sketch)">
+val client = HealthConnectClient.getOrCreate(context)
+
+suspend fun listSince(since: Instant): List<ExerciseSessionRecord> =
+  client.readRecords(
+    ReadRecordsRequest(ExerciseSessionRecord::class, timeRangeFilter = TimeRangeFilter.after(since))
+  ).records
+
+suspend fun routeFor(sessionId: String): List<ExerciseRoute.Location>? {
+  val record = client.readRecord(ExerciseSessionRecord::class, sessionId).record
+  return when (val r = record.exerciseRouteResult) {
+    is ExerciseRouteResult.Data -> r.exerciseRoute.route         // time, latitude, longitude, altitude
+    is ExerciseRouteResult.ConsentRequired -> null               // ask the user via the route-consent screen
+    else -> null                                                 // no route recorded
+  }
+}
+// Expose listSince/routeFor as @PluginMethod functions, mapping each Location to
+// [lon, lat, altitudeMeters] + ISO time, i.e. the same RawTrack shape as GPX.
+</script>
+<p>Heart rate is a separate record type (<code>HeartRateRecord</code>, with its own read permission) that you can query for the session’s time range and merge by timestamp.</p>
+
+<h3 id="sync-hk">Apple Health (iOS)</h3>
+<p>The iOS equivalent is HealthKit. It covers Apple Watch workouts and any app that writes workouts with routes into Apple Health.</p>
+<ul>
+  <li>In Xcode, add the <em>HealthKit</em> capability to the App target, and add <code>NSHealthShareUsageDescription</code> to Info.plist with a sentence explaining why the app reads workouts. HealthKit may not be available to free Personal Teams; check Apple’s list of capabilities supported for your account type.</li>
+  <li>Request read authorization for <code>HKObjectType.workoutType()</code>, <code>HKSeriesType.workoutRoute()</code> and heart rate.</li>
+  <li>Query workouts with an <code>HKSampleQuery</code> (or the async query descriptors) filtered by start date. For each workout, query its <code>HKWorkoutRoute</code> samples with <code>HKQuery.predicateForObjects(from: workout)</code>.</li>
+  <li>Reading locations takes a second query: an <code>HKWorkoutRouteQuery</code> on the route sample, which returns <code>CLLocation</code> objects with timestamp, coordinate and altitude. Because a route can hold many locations, the query returns them asynchronously in batches, calling your handler several times until it reports done.</li>
+  <li>Route data can appear or change shortly after a workout is saved, because apps add and post-process routes over time. If a just-finished workout has no route yet, show “Route still syncing” and retry on the next refresh.</li>
+</ul>
+<p>Expose these as methods on the Swift FlyoverNative plugin returning the same <code>RawTrack</code> shape, so the TypeScript side treats HealthKit and Health Connect identically.</p>
+
+<h3 id="sync-setup">Accounts and setup for sync</h3>
+<h4>Strava API application</h4>
+<ol>
+  <li>Log in at strava.com, then open <a href="https://www.strava.com/settings/api">strava.com/settings/api</a>. If Strava asks for a subscription before letting you create an app, that is the 2026 requirement mentioned above; decide whether Strava sync is worth it to you.</li>
+  <li>Fill in the application form: name (for example “GPX Flyover (personal)”), category, website (your GitHub repo URL is fine), and <em>Authorization Callback Domain</em> set to your Worker host. Upload an icon if asked.</li>
+  <li>After creating it, note the <strong>Client ID</strong> (public) and <strong>Client Secret</strong> (private; goes only into the Worker). The page also shows your current rate limits and athlete capacity.</li>
+  <li>Read the API Agreement and brand guidelines linked from <a href="https://developers.strava.com">developers.strava.com</a>.</li>
+</ol>
+<h4>Cloudflare Workers (for the Strava token exchange)</h4>
+<ol>
+  <li>Create a free account at <a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> and verify your email. Workers do not need a domain; you get a <code>*.workers.dev</code> subdomain.</li>
+  <li>On your computer:
+<script type="text/plain" class="code">
+npm create cloudflare@latest flyover-auth      # choose "Worker only", TypeScript
+cd flyover-auth
+npx wrangler login                             # browser login
+npx wrangler kv namespace create HANDOFF       # copy the binding into wrangler config
+npx wrangler secret put STRAVA_CLIENT_SECRET
+npx wrangler secret put APP_KEY                # any long random string
+# put STRAVA_CLIENT_ID under [vars] in the wrangler config
+npx wrangler deploy                            # prints https://flyover-auth.<you>.workers.dev
+</script></li>
+  <li>The free Workers plan comfortably covers one person’s logins and token refreshes.</li>
+</ol>
+<h4>Garmin Personal API key</h4>
+<ol>
+  <li>Log in to Garmin Connect on the web, open the Personal API key page (in settings), and create a key with the longest expiry you are comfortable with.</li>
+  <li>Copy it immediately; third-party guides note Garmin shows it only once. Paste it into the app’s “Connect Garmin” screen. Do not commit it anywhere.</li>
+  <li>Bookmark the Personal API reference on <a href="https://developer.garmin.com/gc-developer-program/personal/personal-api">developer.garmin.com</a> for the activity endpoints.</li>
+</ol>
+<h4>Health Connect and HealthKit</h4>
+<p>No accounts. On Android, open Samsung Health → Settings → Health Connect and allow exercise data to sync. On iOS, the permission sheet appears the first time the app asks; you can change it later in Settings → Health → Data Access &amp; Devices.</p>
+
+<h3 id="sync-phases">Sync phases</h3>
+<ol class="phases">
+  <li><h4>Activity library and source interface</h4>
+    <p>Library screen, IndexedDB store, <code>ActivitySource</code> interface, with the existing file import as the first source. Secure storage methods in FlyoverNative. <em>Done when</em> imported GPX files appear in a library and reopen without re-importing.</p></li>
+  <li><h4>Health Connect (Android) and HealthKit (iOS)</h4>
+    <p>On-device sources first: no accounts, no servers, no terms to negotiate. <em>Done when</em> a Samsung Health or Apple Watch workout appears in the library and produces a flyover.</p></li>
+  <li><h4>Garmin Personal API</h4>
+    <p>After confirming the reference exposes GPS data. <em>Done when</em> pasting a key lists recent Garmin activities and an expired key shows a clear message.</p></li>
+  <li><h4>Strava</h4>
+    <p>Only if the subscription question is acceptable. Worker, OAuth via system browser, deep link, refresh, streams. <em>Done when</em> “Connect with Strava” works on both platforms, tokens survive restarts, and rate-limit headers are respected.</p></li>
+  <li><h4>Duplicate merging and notifications</h4>
+    <p>Cross-source dedupe, then optional Strava webhooks with push notifications. <em>Done when</em> the same run from three sources shows once, and (if built) a new upload triggers a “your flyover is ready to make” notification.</p></li>
+</ol>
+</section>
+
+<section id="later">
+<h2>Later</h2>
+<ul>
+  <li><strong>iOS Share Extension.</strong> Only if some app you use shares GPX data in a way document types do not catch. It is a separate small Swift target plus an App Group to hand the file to the main app, the hardest native piece in the project, so do it only when there is a concrete need.</li>
+  <li><strong>More formats.</strong> TCX via <code>@tmcw/togeojson</code>; FIT files (Garmin’s binary format) via a FIT parser library in the worker.</li>
+  <li><strong>Photos on the route.</strong> Place photos taken during the activity at their timestamp and pop them up as the dot passes.</li>
+  <li><strong>Music.</strong> Add an audio track with Mediabunny’s audio sources and trim it to the video length.</li>
+  <li><strong>Background export.</strong> Would need native rendering with MapLibre Native in a foreground service; a significant rewrite, only if truly needed.</li>
+</ul>
+</section>
+
+<footer>Plan for a personal, non-commercial project. Check every third-party service’s current terms before publishing the app to others.</footer>
+</main>
+</div>
+
+<script>
+  // Render plain-text code blocks (kept in script tags so no HTML escaping is needed)
+  document.querySelectorAll('script.code').forEach(function (s) {
+    var frag = document.createDocumentFragment();
+    if (s.dataset.cap) {
+      var cap = document.createElement('div');
+      cap.className = 'code-cap';
+      cap.textContent = s.dataset.cap;
+      frag.appendChild(cap);
+    }
+    var pre = document.createElement('pre');
+    var code = document.createElement('code');
+    code.textContent = s.textContent.replace(/^\n/, '').replace(/\s+$/, '');
+    pre.appendChild(code);
+    frag.appendChild(pre);
+    s.parentNode.replaceChild(frag, s);
+  });
+</script>
+
+<!--claude-mermaid-runtime-begin:3847-->
+<style>.mermaid-diagram{margin-block:4px}.mermaid-diagram svg{display:block;margin:0 auto;max-width:100%;height:auto}</style>
+<script src="/_runtime/mermaid-11.16.1.min.js"></script>
+<script>(function(){
+var CFG={"palettes":{"light":{"surface":"#f4efe4","text":"#42392e","line":"#8a7f6d","border":"#7a6c52","bg":"#fffdf8"},"dark":{"surface":"#262b34","text":"#f2f3f5","line":"#a8adb8","border":"#9aa4b8","bg":"#1f232b"}}};
+if(typeof mermaid==='undefined')return;
+var pres=Array.prototype.slice.call(document.querySelectorAll('pre.mermaid')).filter(function(p){if(p.hasAttribute('data-claude-mermaid-claimed'))return false;p.setAttribute('data-claude-mermaid-claimed','1');return true;});
+if(!pres.length)return;
+var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+var root=document.documentElement;
+function source(el){
+var out='';
+for(var n=el.firstChild;n;n=n.nextSibling){
+if(n.nodeType===3)out+=n.data;
+else if(n.nodeName==='BR')out+='<br>';
+else if(n.nodeType===1)out+=(out.slice(-1)==='<'&&n.textContent[0]==='>'?'<'+n.localName+'>':'')+source(n);
+}
+return out;
+}
+var items=pres.map(function(pre){
+var mount=document.createElement('div');mount.className='mermaid-diagram';
+return {pre:pre,mount:mount,src:source(pre),text:pre.textContent};
+});
+var seq=0;
+var renderGen=0;
+var lastKey='';
+function pageBg(fallback){
+var els=[document.body,document.documentElement];
+for(var i=0;i<els.length;i++){
+var c=els[i]&&getComputedStyle(els[i]).backgroundColor;
+if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)')return c;
+}
+return fallback;
+}
+function render(){
+var theme=root.getAttribute('data-theme');
+var dark=theme==='dark'||(!!(mq&&mq.matches)&&theme!=='light');
+var pal=dark?CFG.palettes.dark:CFG.palettes.light;
+var bg=pageBg(pal.bg);
+var key=(dark?'d':'l')+'|'+bg;
+if(key===lastKey)return;
+lastKey=key;
+var gen=++renderGen;
+var font=getComputedStyle(document.body).fontFamily||'sans-serif';
+var nat={useMaxWidth:false};
+mermaid.initialize({
+startOnLoad:false,securityLevel:'strict',theme:'base',
+flowchart:nat,sequence:nat,er:nat,state:nat,class:nat,pie:nat,
+gantt:nat,journey:nat,timeline:nat,gitGraph:nat,mindmap:nat,xyChart:nat,
+quadrantChart:nat,sankey:nat,c4:nat,requirement:nat,block:nat,
+packet:nat,kanban:nat,architecture:nat,radar:nat,
+themeVariables:{background:bg,mainBkg:pal.surface,primaryColor:pal.surface,
+primaryTextColor:pal.text,lineColor:pal.line,primaryBorderColor:pal.border,
+nodeBorder:pal.border,clusterBorder:pal.border,edgeLabelBackground:bg,
+clusterBkg:'rgba(127,127,127,0.07)',titleColor:pal.text,
+darkMode:dark,rowOdd:bg,rowEven:'rgba(127,127,127,0.07)',
+attributeBackgroundColorOdd:bg,attributeBackgroundColorEven:'rgba(127,127,127,0.07)',
+fontSize:'16px',fontFamily:font},
+themeCSS:'.node rect, .node circle, .node polygon, .node path, .cluster rect { stroke-width: 2px; }'
+});
+items.forEach(function(it){
+var id='claude-mermaid-'+seq++;
+mermaid.render(id,it.src).catch(function(e){
+if(it.src===it.text)throw e;
+return mermaid.render(id,it.text);
+}).then(function(r){
+if(gen!==renderGen)return;
+var prev=it.pre.previousElementSibling;
+if(prev&&prev.className==='mermaid-diagram'&&prev!==it.mount)return;
+it.mount.innerHTML=r.svg;
+if(!it.mount.parentNode)it.pre.parentNode.insertBefore(it.mount,it.pre);
+it.pre.style.display='none';
+},function(){
+var scratch=document.getElementById(id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+scratch=document.getElementById('d'+id);
+if(scratch)scratch.parentNode.removeChild(scratch);
+if(gen!==renderGen)return;
+if(it.mount.parentNode)it.mount.parentNode.removeChild(it.mount);
+it.pre.style.display='';
+});
+});
+}
+render();
+if(mq&&mq.addEventListener)mq.addEventListener('change',render);
+if(typeof MutationObserver!=='undefined')new MutationObserver(render).observe(root,{attributes:true,attributeFilter:['data-theme']});
+})();</script>
+<!--claude-mermaid-runtime-end-->
+</body>
+</html>

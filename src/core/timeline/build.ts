@@ -1,0 +1,257 @@
+import type { FrameState, Timeline, Track } from '../types';
+import { at, clamp, easeInOutCubic, fractionalIndex, localProjection } from '../util/geo';
+import { movingAverage, runningMax, unwrap, zeroPhaseExp } from '../track/smooth';
+import { displaySpeed } from '../track/pipeline';
+
+/** Line-of-sight lift: clearance over the (exaggerated) ground in metres, which route points must stay
+ *  visible (metres ahead of the dot), and how far from the point the full margin applies (fraction). */
+const LOS_TUNING = { margin: 25, aheads: [0, 100], ramp: 0.25 };
+
+export interface PlanSettings {
+  durationS: number;          // total video length, 10–90
+  fps: number;
+  mode: 'distance' | 'time';
+  pitch: number;              // MapLibre pitch in degrees (0 = top-down), 45–75
+  distanceScale: number;      // user multiplier on camera distance
+  aspect: number;             // output width / height
+  exaggeration: number;       // terrain exaggeration used by the map
+}
+
+export const INTRO_S = 2;
+export const OUTRO_S = 2;
+const VFOV = 36.87 * Math.PI / 180;      // MapLibre default field of view
+const CLEARANCE = 150;                   // metres above ground for the camera
+
+type Ground = (lon: number, lat: number) => number;
+
+const LOS_SAMPLES = 32;
+
+/**
+ * Lowest camera altitude at (cx, cy) from which the point (ox, oy, oAlt) is visible over the terrain.
+ * For a sample at fraction u along the ground from the point to the camera, the sightline height is
+ * oAlt + u·(camAlt − oAlt), so camAlt ≥ oAlt + (g + margin − oAlt) / u. The margin ramps in near the
+ * point so the ground right under it doesn't demand an absurd height.
+ */
+export function sightlineAltitude(ox: number, oy: number, oAlt: number, cx: number, cy: number,
+                                  groundXY: (x: number, y: number, fallback: number) => number): number {
+  let need = -Infinity;
+  for (let j = 1; j <= LOS_SAMPLES; j++) {
+    const u = j / LOS_SAMPLES;
+    if (u < 0.04) continue;
+    const g = groundXY(ox + (cx - ox) * u, oy + (cy - oy) * u, oAlt);
+    const margin = LOS_TUNING.margin * Math.min(1, u / LOS_TUNING.ramp);
+    need = Math.max(need, oAlt + (g + margin - oAlt) / u);
+  }
+  return need;
+}
+
+/** Frame index → activity sample. Pure function of track + settings (D1). */
+function sampleIndices(track: Track, s: PlanSettings, mainFrames: number): Float64Array {
+  const out = new Float64Array(mainFrames);
+  const n = track.dist.length;
+  const total = track.dist[n - 1];
+  const totalMoving = track.moving[n - 1];
+  for (let k = 0; k < mainFrames; k++) {
+    const u = mainFrames > 1 ? k / (mainFrames - 1) : 1;
+    out[k] = s.mode === 'time' && track.hasTime && totalMoving > 0
+      ? fractionalIndex(track.moving, u * totalMoving)     // stops compressed to ~0 s
+      : fractionalIndex(track.dist, u * total);
+  }
+  return out;
+}
+
+/**
+ * Precomputes every video frame: chase camera (D6), line-of-sight lift (D16), intro/outro overview (D12),
+ * per-frame stats with smoothed 2 Hz pace (D14). Frames are a pure function of their index (D1).
+ */
+export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground | null): Timeline {
+  const fps = s.fps;
+  const totalFrames = Math.round(s.durationS * fps);
+  const introFrames = Math.round(INTRO_S * fps);
+  const outroFrames = Math.round(OUTRO_S * fps);
+  const mainFrames = Math.max(2, totalFrames - introFrames - outroFrames);
+  const n = track.dist.length;
+  const L = track.dist[n - 1];
+  const ex = s.exaggeration;
+
+  const lon0 = (track.bbox[0] + track.bbox[2]) / 2, lat0 = (track.bbox[1] + track.bbox[3]) / 2;
+  const proj = localProjection(lon0, lat0);
+
+  // Ground height as MapLibre renders it (exaggerated). Fall back to the track's own elevation.
+  const trackEleAtDist = (d: number) => at(track.ele, fractionalIndex(track.dist, d));
+  const ground = (lon: number, lat: number, fallback: number) => {
+    const g = groundRaw?.(lon, lat);
+    return (Number.isFinite(g) ? (g as number) : fallback) * ex;
+  };
+
+  // --- calm camera path: resample every 25 m, heavy zero-phase moving average
+  const STEP = 25;
+  const m = Math.max(2, Math.ceil(L / STEP) + 1);
+  const px = new Float64Array(m), py = new Float64Array(m);
+  for (let i = 0; i < m; i++) {
+    const fi = fractionalIndex(track.dist, Math.min(i * STEP, L));
+    [px[i], py[i]] = proj.toXY(at(track.lon, fi), at(track.lat, fi));
+  }
+  const win = clamp(L * 0.03, 200, 1500) / STEP;
+  const sx = movingAverage(movingAverage(px, win), win);
+  const sy = movingAverage(movingAverage(py, win), win);
+  const pathAt = (d: number): [number, number] => {
+    const fi = clamp(d, 0, L) / STEP;
+    return [at(sx, Math.min(fi, m - 1)), at(sy, Math.min(fi, m - 1))];
+  };
+
+  // --- route size → camera distance
+  const [bx0, by0] = proj.toXY(track.bbox[0], track.bbox[1]);
+  const [bx1, by1] = proj.toXY(track.bbox[2], track.bbox[3]);
+  const diag = Math.hypot(bx1 - bx0, by1 - by0);
+  const D = clamp(diag * 0.25, 1200, 4000) * s.distanceScale;
+  const pitch = s.pitch * Math.PI / 180;
+
+  // --- main section
+  const idx = sampleIndices(track, s, mainFrames);
+  const dotXY: [number, number][] = [];
+  const heading = new Float64Array(mainFrames);
+  const dAt = new Float64Array(mainFrames);
+  for (let k = 0; k < mainFrames; k++) {
+    const d = at(track.dist, idx[k]);
+    dAt[k] = d;
+    dotXY.push(proj.toXY(at(track.lon, idx[k]), at(track.lat, idx[k])));
+    let a = pathAt(d), b = pathAt(d + 400);
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 50) { b = a; a = pathAt(d - 400); }
+    heading[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);    // radians, 0 = north, clockwise
+  }
+  const alpha = 1 - Math.exp(-1 / (fps * 0.9));
+  const hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alpha), alpha);
+
+  const tgt: { x: number; y: number; alt: number }[] = [];
+  const cam: { x: number; y: number }[] = [];
+  const altNeed = new Float64Array(mainFrames);
+  for (let k = 0; k < mainFrames; k++) {
+    const ahead = pathAt(dAt[k] + 150);
+    const x = dotXY[k][0] * 0.7 + ahead[0] * 0.3, y = dotXY[k][1] * 0.7 + ahead[1] * 0.3;
+    const [tl, tt] = proj.toLonLat(x, y);
+    const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
+    tgt.push({ x, y, alt: tAlt });
+    const back = D * Math.sin(pitch);
+    const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
+    cam.push({ x: cx, y: cy });
+    const [cl, ct] = proj.toLonLat(cx, cy);
+    const camGround = ground(cl, ct, tAlt / ex);
+    // Line of sight: the dot and the route just ahead must not be hidden behind terrain
+    // (typically on descents, where the slope behind the runner rises toward the camera). D16, B15
+    let los = 0;
+    for (const dAhead of LOS_TUNING.aheads) {
+      const fi = fractionalIndex(track.dist, Math.min(L, dAt[k] + dAhead));
+      const [ox, oy] = dAhead === 0 ? dotXY[k] : proj.toXY(at(track.lon, fi), at(track.lat, fi));
+      const [ol, ot] = proj.toLonLat(ox, oy);
+      los = Math.max(los, sightlineAltitude(ox, oy, ground(ol, ot, at(track.ele, fi)), cx, cy,
+        (x2, y2, fb) => { const [l2, t2] = proj.toLonLat(x2, y2); return ground(l2, t2, fb / ex); }));
+    }
+    altNeed[k] = Math.min(tAlt + 4 * D, Math.max(tAlt + D * Math.cos(pitch), camGround + CLEARANCE, los));
+  }
+  // Baseline follows the smoothed target height; only the extra lift needed for terrain clearance
+  // gets a look-ahead max + smoothing, so the camera rises gently before ridges instead of popping. (D6, B6)
+  const w = Math.round(fps * 1.5);
+  const tAltS = movingAverage(tgt.map(t => t.alt), w);
+  const base = new Float64Array(mainFrames);
+  const extra = new Float64Array(mainFrames);
+  for (let k = 0; k < mainFrames; k++) {
+    base[k] = tAltS[k] + D * Math.cos(pitch);
+    extra[k] = Math.max(0, altNeed[k] - base[k]);
+  }
+  const extraS = movingAverage(movingAverage(runningMax(extra, w), w), w);
+  const alt = new Float64Array(mainFrames);
+  for (let k = 0; k < mainFrames; k++) alt[k] = base[k] + extraS[k];
+
+  // --- overview camera for intro/outro (D12)
+  const cx0 = (bx0 + bx1) / 2, cy0 = (by0 + by1) / 2;
+  const [cLon, cLat] = proj.toLonLat(cx0, cy0);
+  let gSum = 0; for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 200))) gSum += track.ele[i];
+  const overviewTargetAlt = ground(cLon, cLat, gSum / Math.ceil(n / Math.max(1, Math.floor(n / 200))));
+  const ext = Math.max(bx1 - bx0, by1 - by0);
+  const D0 = Math.max(D * 1.6, 1.05 * ext / (2 * Math.tan(VFOV / 2) * Math.min(1, s.aspect)));
+  const overPitch = 45 * Math.PI / 180;
+  const overview = (h: number) => ({
+    x: cx0 - Math.sin(h) * D0 * Math.sin(overPitch),
+    y: cy0 - Math.cos(h) * D0 * Math.sin(overPitch),
+    alt: overviewTargetAlt + D0 * Math.cos(overPitch),
+    tx: cx0, ty: cy0, tAlt: overviewTargetAlt,
+  });
+
+  type Cam = { x: number; y: number; alt: number; tx: number; ty: number; tAlt: number };
+  const chase = (k: number): Cam => ({ x: cam[k].x, y: cam[k].y, alt: alt[k], tx: tgt[k].x, ty: tgt[k].y, tAlt: tAltS[k] });
+  const lerpCam = (a: Cam, b: Cam, t: number): Cam => ({
+    x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, alt: a.alt + (b.alt - a.alt) * t,
+    tx: a.tx + (b.tx - a.tx) * t, ty: a.ty + (b.ty - a.ty) * t, tAlt: a.tAlt + (b.tAlt - a.tAlt) * t,
+  });
+
+  const frames: FrameState[] = [];
+  const pushFrame = (si: number, c: Cam) => {
+    const [lonC, latC] = proj.toLonLat(c.x, c.y);
+    const [tLon, tLat] = proj.toLonLat(c.tx, c.ty);
+    frames.push({
+      sampleIndex: si,
+      lon: at(track.lon, si), lat: at(track.lat, si),
+      progress: L > 0 ? at(track.dist, si) / L : 0,
+      camera: { lon: lonC, lat: latC, alt: c.alt, tLon, tLat, tAlt: c.tAlt },
+      stats: statsAt(track, si),
+    });
+  };
+
+  const h0 = hS[0], hEnd = hS[mainFrames - 1];
+  for (let k = 0; k < introFrames; k++) {
+    const t = easeInOutCubic(introFrames > 1 ? k / (introFrames - 1) : 1);
+    pushFrame(0, lerpCam(overview(h0), chase(0), t));
+  }
+  // Pace/speed cards update twice a second (like a watch) instead of every frame: the held value is
+  // sampled from the smoothed series, so it stays a pure function of the frame index.
+  // The averaging window grows with how much route one second of video covers, so a 25 s video of a
+  // 10 km run shows the trend rather than every surge.
+  const hold = Math.max(1, Math.round(fps / 2));
+  const paceSpeed = paceForVideo(track, mainFrames / fps);
+  for (let k = 0; k < mainFrames; k++) {
+    pushFrame(idx[k], chase(k));
+    frames[frames.length - 1].stats.speed = at(paceSpeed, idx[k - (k % hold)]);
+  }
+  for (let k = 0; k < outroFrames; k++) {
+    const u = outroFrames > 1 ? k / (outroFrames - 1) : 1;
+    const orbit = hEnd + (30 * Math.PI / 180) * u;
+    pushFrame(n - 1, lerpCam(chase(mainFrames - 1), overview(orbit), easeInOutCubic(Math.min(1, u * 1.6))));
+  }
+
+  return { fps, frames, introFrames, outroFrames, exaggeration: ex };
+}
+
+export function statsAt(track: Track, si: number): FrameState['stats'] {
+  const t = at(track.t, si);
+  return {
+    speed: at(track.paceSpeed, si),
+    dist: at(track.dist, si),
+    ele: at(track.ele, si),
+    gain: at(track.gain, si),
+    grade: at(track.grade, si),
+    elapsed: t,
+    moving: at(track.moving, si),
+    clock: Number.isFinite(track.startTime) ? track.startTime + t * 1000 : NaN,
+    hr: track.hr ? at(track.hr, si) : undefined,
+  };
+}
+
+/** Pick a sensible terrain exaggeration: flat routes get more so the terrain reads (D13). */
+export function autoExaggeration(track: Track): number {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < track.ele.length; i++) { lo = Math.min(lo, track.ele[i]); hi = Math.max(hi, track.ele[i]); }
+  const range = hi - lo;
+  return range < 80 ? 2 : range < 300 ? 1.6 : 1.3;
+}
+
+/** Display pace re-smoothed for the video: ±(route metres per video second), at least the track's ±200 m (D14). */
+export function paceForVideo(track: Track, mainSeconds: number): Float32Array {
+  const n = track.dist.length;
+  const L = track.dist[n - 1];
+  const halfM = Math.max(200, L / Math.max(1, mainSeconds));
+  if (!track.hasTime || halfM <= 200) return track.paceSpeed;
+  const isStop = new Uint8Array(n);
+  for (let i = 1; i < n; i++) isStop[i] = track.moving[i] === track.moving[i - 1] ? 1 : 0;
+  return displaySpeed(track.dist, track.moving, isStop, true, halfM);
+}

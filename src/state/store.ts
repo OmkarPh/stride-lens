@@ -1,0 +1,157 @@
+import type { DemChoice } from '../core/dem/sources';
+import { create } from 'zustand';
+import { get as idbGet, set as idbSet } from 'idb-keyval';
+import { z } from 'zod';
+import type { Timeline, Track } from '../core/types';
+import { DEFAULT_LAYOUT, Layout, aspectRatio } from '../core/overlays/schema';
+import { parseGpx, toRawArrays } from '../core/gpx/parse';
+import { trackWorker } from '../workers/client';
+import { autoExaggeration, type PlanSettings } from '../core/timeline/build';
+import type { MapStyle } from '../core/map/createMap';
+
+export const Settings = z.object({
+  durationS: z.number().min(10).max(90),
+  mode: z.enum(['distance', 'time']),
+  pitch: z.number().min(45).max(75),
+  distanceScale: z.number().min(0.5).max(2),
+  exaggeration: z.union([z.literal('auto'), z.number().min(1).max(3)]),
+  style: z.enum(['vector', 'satellite']),
+  plannedPaceSecPerKm: z.number().min(120).max(1200),
+});
+export type Settings = z.infer<typeof Settings>;
+
+export const DEFAULT_SETTINGS: Settings = {
+  durationS: 25, mode: 'distance', pitch: 62, distanceScale: 1, exaggeration: 'auto',
+  style: 'vector', plannedPaceSecPerKm: 360,
+};
+
+export interface LoadInfo { ms: number; demZoom: number; demTiles: number; points: number; dem: DemChoice }
+
+interface State {
+  status: 'empty' | 'loading' | 'ready' | 'error';
+  message: string | null;
+  fileName: string | null;
+  track: Track | null;
+  timeline: Timeline | null;
+  loadInfo: LoadInfo | null;
+  settings: Settings;
+  layout: Layout;
+  frame: number;
+  playing: boolean;
+  exporting: boolean;
+  setSettings: (p: Partial<Settings>) => void;
+  setLayout: (p: Partial<Layout>) => void;
+  setFrame: (f: number) => void;
+  setPlaying: (p: boolean) => void;
+  setExporting: (e: boolean) => void;
+  loadGpx: (name: string, text: string) => Promise<void>;
+  replan: () => Promise<void>;
+}
+
+export const FPS = 30;
+
+export const effectiveExaggeration = (s: Settings, t: Track | null) =>
+  s.exaggeration === 'auto' ? (t ? autoExaggeration(t) : 1.3) : s.exaggeration;
+
+let planSeq = 0;
+let planTimer: ReturnType<typeof setTimeout> | null = null;
+
+export const useStore = create<State>((set, get) => ({
+  status: 'empty',
+  message: null,
+  fileName: null,
+  track: null,
+  timeline: null,
+  loadInfo: null,
+  settings: DEFAULT_SETTINGS,
+  layout: DEFAULT_LAYOUT,
+  frame: 0,
+  playing: false,
+  exporting: false,
+
+  setSettings: p => {
+    // planned pace is baked into synthetic timestamps during buildTrack, so it needs a reload (D5)
+    const needsReload = p.plannedPaceSecPerKm !== undefined && p.plannedPaceSecPerKm !== get().settings.plannedPaceSecPerKm;
+    set({ settings: { ...get().settings, ...p } });
+    persist();
+    if (needsReload && lastFile) get().loadGpx(lastFile.name, lastFile.text);
+    else schedulePlan();
+  },
+  setLayout: p => {
+    const prevAspect = get().layout.aspect;
+    set({ layout: { ...get().layout, ...p } });
+    persist();
+    if (p.aspect && p.aspect !== prevAspect) schedulePlan();
+  },
+  setFrame: f => set({ frame: f }),
+  setPlaying: p => set({ playing: p }),
+  setExporting: e => set({ exporting: e, playing: false }),
+
+  loadGpx: async (name, text) => {
+    lastFile = { name, text };
+    set({ status: 'loading', message: 'Reading track…', fileName: name, playing: false });
+    try {
+      const raw = parseGpx(name, text);
+      set({ message: 'Fetching terrain and processing…' });
+      const res = await trackWorker().load(toRawArrays(raw), get().settings.plannedPaceSecPerKm);
+      set({
+        track: res.track,
+        loadInfo: { ms: res.ms, demZoom: res.demZoom, demTiles: res.demTiles, points: raw.coords.length, dem: res.dem },
+        frame: 0,
+      });
+      await get().replan();
+      set({ status: 'ready', message: null });
+    } catch (e) {
+      set({ status: get().track ? 'ready' : 'error', message: (e as Error).message });
+    }
+  },
+
+  replan: async () => {
+    const { track, settings, layout } = get();
+    if (!track) return;
+    const seq = ++planSeq;
+    const ps: PlanSettings = {
+      durationS: settings.durationS, fps: FPS, mode: settings.mode, pitch: settings.pitch,
+      distanceScale: settings.distanceScale, aspect: aspectRatio(layout.aspect),
+      exaggeration: effectiveExaggeration(settings, track),
+    };
+    const timeline = await trackWorker().plan(ps);
+    if (seq !== planSeq) return;
+    const prev = get().timeline;
+    const frac = prev ? get().frame / Math.max(1, prev.frames.length - 1) : 0;
+    set({ timeline, frame: Math.round(frac * (timeline.frames.length - 1)) });
+  },
+}));
+
+let lastFile: { name: string; text: string } | null = null;
+
+/** Debounced, sequenced replanning; stale worker results are dropped (D17). */
+function schedulePlan() {
+  if (planTimer) clearTimeout(planTimer);
+  planTimer = setTimeout(() => useStore.getState().replan(), 120);
+}
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+function persist() {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    const { settings, layout } = useStore.getState();
+    idbSet('flyover:prefs', { settings, layout }).catch(() => {});
+  }, 300);
+}
+
+/** Restore saved settings and layout; invalid or old shapes fall back to defaults (D17). */
+export async function restorePrefs() {
+  try {
+    const saved = await idbGet('flyover:prefs');
+    if (!saved) return;
+    const s = Settings.safeParse(saved.settings);
+    const l = Layout.safeParse(saved.layout);
+    useStore.setState({
+      ...(s.success ? { settings: s.data } : {}),
+      ...(l.success ? { layout: l.data } : {}),
+    });
+  } catch { /* storage unavailable: defaults */ }
+}
+
+export type { MapStyle };
