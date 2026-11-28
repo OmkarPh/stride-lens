@@ -298,12 +298,14 @@ Device exports such as `20260802_171348.gpx` or generic track names become
   the rapid ground movement and repeated yawing on switchbacks caused disorienting motion sickness and obscured
   the broader mountain and valley terrain (demonstrated on the Karjat video).
 - **What:** introduced two selectable camera modes in the Sidebar:
-  1. **Cinematic (new default):** higher, wider scenic perspective (~0.65·diag, pitch ~45°–50°). The camera target
-     drifts slowly across a heavily smoothed spline biased 65% toward the route centroid, while the camera
-     heading performs a gentle, steady panoramic sweep (~25° total over the entire video). The runner dot and
-     route line travel independently across the landscape in front of the camera, giving the viewer full visual
-     clarity over mountains, valleys, and terrain contours (matching Strava / FATMAP aesthetics).
-  2. **Chase:** the original 3rd-person follow camera, tightly locked behind the runner for close trail immersion.
+  1. **Cinematic (new default):** balanced scenic perspective (~0.38·diag, pitch ~45°–55°). The camera actively
+     glides forward along the route with the runner, with the target smoothed over ~2.5 s and the heading looking
+     1,200 m ahead with a heavy 3.0 s exponential filter. This avoids switchback spinning while preserving a clear,
+     dynamic sense of flight over the terrain.
+  2. **Chase (with jitter prevention):** the original 3rd-person follow camera, upgraded with:
+     - Expanded lookahead (650 m vs 400 m) and stronger damping (1.6 s vs 0.9 s) to eliminate snappy yawing.
+     - Centered moving-average target and lateral camera smoothing to remove raw GPS coordinate micro-vibration.
+     - Widened 2.2 s vertical altitude smoothing to eliminate ridge bounce.
 - **Pure function parity:** both modes compute deterministic `FrameState[]` arrays, maintaining exact frame parity
   between preview and export ([D1](#d1)).
 

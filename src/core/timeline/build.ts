@@ -108,12 +108,14 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   const diag = Math.hypot(bx1 - bx0, by1 - by0);
   const cx0 = (bx0 + bx1) / 2, cy0 = (by0 + by1) / 2;
 
-  // Cinematic mode sits at a wider, majestic vantage (~0.65*diag) with slightly gentler pitch,
-  // framing the mountains/valleys while the dot traverses the terrain. Chase mode sits at ~0.25*diag.
+  // Distance & pitch:
+  // - Cinematic: sits at ~0.38*diag with a 45°–55° pitch. Close enough to see ground/trees/trail texture,
+  //   wide enough to appreciate mountain relief and valleys, with active forward camera flight.
+  // - Chase: sits at ~0.24*diag for close 3rd-person trail follow.
   const D = isCinematic
-    ? clamp(diag * 0.65, 2500, 8500) * s.distanceScale
-    : clamp(diag * 0.25, 1200, 4000) * s.distanceScale;
-  const pitch = (isCinematic ? clamp(s.pitch * 0.82, 38, 54) : s.pitch) * Math.PI / 180;
+    ? clamp(diag * 0.38, 1500, 5000) * s.distanceScale
+    : clamp(diag * 0.24, 1200, 3800) * s.distanceScale;
+  const pitch = (isCinematic ? clamp(s.pitch * 0.88, 42, 58) : s.pitch) * Math.PI / 180;
 
   // --- main section
   const idx = sampleIndices(track, s, mainFrames);
@@ -125,68 +127,79 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   }
 
   let hS: Float64Array;
-  const tgt: { x: number; y: number; alt: number }[] = [];
-  const cam: { x: number; y: number }[] = [];
+  const rawTgtX = new Float64Array(mainFrames);
+  const rawTgtY = new Float64Array(mainFrames);
 
   if (isCinematic) {
     // --- Cinematic Mode (D25):
-    // 1. Target drifts smoothly across the route area (biased towards centroid)
-    // 2. Heading is a slow, steady panoramic sweep rather than turning on switchbacks
-    const startPt = dotXY[0], endPt = dotXY[mainFrames - 1];
-    const dSE = Math.hypot(endPt[0] - startPt[0], endPt[1] - startPt[1]);
-    const isLoop = dSE < diag * 0.35;
-
-    const baseHeading = isLoop
-      ? Math.atan2(bx1 - bx0, by1 - by0) + Math.PI / 4
-      : Math.atan2(endPt[0] - startPt[0], endPt[1] - startPt[1]);
-
-    const sweepSpan = 25 * Math.PI / 180;
-    hS = new Float64Array(mainFrames);
-    for (let k = 0; k < mainFrames; k++) {
-      const u = mainFrames > 1 ? k / (mainFrames - 1) : 0;
-      hS[k] = baseHeading - sweepSpan / 2 + sweepSpan * u;
-    }
-
-    const rawTx = new Float64Array(mainFrames);
-    const rawTy = new Float64Array(mainFrames);
-    for (let k = 0; k < mainFrames; k++) {
-      rawTx[k] = dotXY[k][0] * 0.35 + cx0 * 0.65;
-      rawTy[k] = dotXY[k][1] * 0.35 + cy0 * 0.65;
-    }
-    const wTarget = Math.max(2, Math.round(fps * 3.5));
-    const smTx = movingAverage(movingAverage(rawTx, wTarget), wTarget);
-    const smTy = movingAverage(movingAverage(rawTy, wTarget), wTarget);
-
-    for (let k = 0; k < mainFrames; k++) {
-      const x = smTx[k], y = smTy[k];
-      const [tl, tt] = proj.toLonLat(x, y);
-      const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
-      tgt.push({ x, y, alt: tAlt });
-      const back = D * Math.sin(pitch);
-      const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
-      cam.push({ x: cx, y: cy });
-    }
-  } else {
-    // --- Chase Mode (D6):
+    // Active forward flight tracking the runner's journey across the landscape.
+    // Uses a generous lookahead (~1200m) and heavy 3s damping to eliminate switchback spins.
+    const lookAheadM = clamp(L * 0.12, 800, 2500);
     const heading = new Float64Array(mainFrames);
     for (let k = 0; k < mainFrames; k++) {
       const d = dAt[k];
-      let a = pathAt(d), b = pathAt(d + 400);
-      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 50) { b = a; a = pathAt(d - 400); }
-      heading[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);    // radians, 0 = north, clockwise
+      let a = pathAt(d), b = pathAt(d + lookAheadM);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 50) { b = a; a = pathAt(d - lookAheadM); }
+      heading[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);
     }
-    const alpha = 1 - Math.exp(-1 / (fps * 0.9));
-    hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alpha), alpha);
+    const alphaCinematic = 1 - Math.exp(-1 / (fps * 3.0));
+    hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alphaCinematic), alphaCinematic);
+
+    for (let k = 0; k < mainFrames; k++) {
+      const ahead = pathAt(dAt[k] + 200);
+      rawTgtX[k] = dotXY[k][0] * 0.5 + ahead[0] * 0.5;
+      rawTgtY[k] = dotXY[k][1] * 0.5 + ahead[1] * 0.5;
+    }
+  } else {
+    // --- Chase Mode with Jitter Prevention (D6, D25):
+    // 1. Expanded lookahead (650m vs 400m) and increased damping (1.6s vs 0.9s) to stop snappy yawing.
+    // 2. Centered target smoothing to eliminate micro-vibrations from raw GPS points.
+    const lookAheadM = clamp(L * 0.06, 500, 1000);
+    const heading = new Float64Array(mainFrames);
+    for (let k = 0; k < mainFrames; k++) {
+      const d = dAt[k];
+      let a = pathAt(d), b = pathAt(d + lookAheadM);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 50) { b = a; a = pathAt(d - lookAheadM); }
+      heading[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    }
+    const alphaChase = 1 - Math.exp(-1 / (fps * 1.6));
+    hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alphaChase), alphaChase);
 
     for (let k = 0; k < mainFrames; k++) {
       const ahead = pathAt(dAt[k] + 150);
-      const x = dotXY[k][0] * 0.7 + ahead[0] * 0.3, y = dotXY[k][1] * 0.7 + ahead[1] * 0.3;
-      const [tl, tt] = proj.toLonLat(x, y);
-      const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
-      tgt.push({ x, y, alt: tAlt });
-      const back = D * Math.sin(pitch);
-      const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
-      cam.push({ x: cx, y: cy });
+      rawTgtX[k] = dotXY[k][0] * 0.55 + ahead[0] * 0.45;
+      rawTgtY[k] = dotXY[k][1] * 0.55 + ahead[1] * 0.45;
+    }
+  }
+
+  // Centered smoothing on target coordinates removes GPS micro-jitter
+  const wTgt = isCinematic ? Math.max(2, Math.round(fps * 2.5)) : Math.max(2, Math.round(fps * 0.8));
+  const smTx = movingAverage(movingAverage(rawTgtX, wTgt), wTgt);
+  const smTy = movingAverage(movingAverage(rawTgtY, wTgt), wTgt);
+
+  const tgt: { x: number; y: number; alt: number }[] = [];
+  const cam: { x: number; y: number }[] = [];
+
+  for (let k = 0; k < mainFrames; k++) {
+    const x = smTx[k], y = smTy[k];
+    const [tl, tt] = proj.toLonLat(x, y);
+    const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
+    tgt.push({ x, y, alt: tAlt });
+    const back = D * Math.sin(pitch);
+    const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
+    cam.push({ x: cx, y: cy });
+  }
+
+  // Smooth camera coordinates directly in Chase mode to eliminate high-frequency lateral chatter
+  if (!isCinematic) {
+    const wCam = Math.max(2, Math.round(fps * 0.6));
+    const rawCx = new Float64Array(cam.map(c => c.x));
+    const rawCy = new Float64Array(cam.map(c => c.y));
+    const smCx = movingAverage(rawCx, wCam);
+    const smCy = movingAverage(rawCy, wCam);
+    for (let k = 0; k < mainFrames; k++) {
+      cam[k].x = smCx[k];
+      cam[k].y = smCy[k];
     }
   }
 
@@ -209,7 +222,7 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   }
   // Baseline follows the smoothed target height; only the extra lift needed for terrain clearance
   // gets a look-ahead max + smoothing, so the camera rises gently before ridges instead of popping. (D6, B6)
-  const w = Math.round(fps * 1.5);
+  const w = Math.round(fps * (isCinematic ? 2.0 : 2.2));
   const tAltS = movingAverage(tgt.map(t => t.alt), w);
   const base = new Float64Array(mainFrames);
   const extra = new Float64Array(mainFrames);
