@@ -18,7 +18,7 @@ export const MAPTERHORN: DemProvider = {
   url: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
   tileSize: 512,
   baseMaxZoom: 12,
-  attribution: 'Terrain: © Mapterhorn (Copernicus GLO-30 and national sources)',
+  attribution: '© Mapterhorn',
 };
 
 export const AWS_TERRAIN: DemProvider = {
@@ -26,7 +26,7 @@ export const AWS_TERRAIN: DemProvider = {
   url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
   tileSize: 256,
   baseMaxZoom: 15,
-  attribution: 'Terrain: Mapzen Terrain Tiles (SRTM, 3DEP, EU-DEM and others)',
+  attribution: '© Mapzen',
 };
 
 /** Highest Mapterhorn zoom we ask for. Each level beyond 12 quadruples the tiles per frame; z14 is about 5 m/px. */

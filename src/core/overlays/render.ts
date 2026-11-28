@@ -6,8 +6,8 @@ import { MAPTERHORN } from '../dem/sources';
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Placed { kind: 'title' | 'stat' | 'profile' | 'attribution'; box: Box; stat?: StatType }
 
-export const ATTRIBUTION_BASE = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
-export const ATTRIBUTION_SAT = 'Imagery: © Esri, Maxar, Earthstar Geographics';
+export const ATTRIBUTION_BASE = '© OpenStreetMap · © OpenMapTiles';
+export const ATTRIBUTION_SAT = '© Esri, Maxar';
 
 /** Auto-arranges the layout into boxes, in fractions (0–1) of the frame. Same code draws preview and export (D10). */
 export function placeWidgets(layout: Layout, stats: StatType[]): Placed[] {
@@ -260,14 +260,16 @@ export function drawOverlays(
       ctx.fillStyle = layout.accent;
       ctx.fillRect(b.x, b.y + b.h * 0.98, Math.min(b.w * 0.18, s * 2.2), Math.max(2, b.h * 0.07));
     } else if (p.kind === 'attribution') {
-      const base = `${ATTRIBUTION_BASE} · ${opts.terrain ?? MAPTERHORN.attribution}`;
-      const text = opts.satellite ? `${base} · ${ATTRIBUTION_SAT}` : base;
-      const s = fitFont(ctx, 500, b.h * 0.62, 'Inter', text, b.w);
+      const terrain = opts.terrain ?? MAPTERHORN.attribution;
+      const text = opts.satellite
+        ? `© OpenStreetMap · ${terrain} · ${ATTRIBUTION_SAT}`
+        : `${ATTRIBUTION_BASE} · ${terrain}`;
+      const s = fitFont(ctx, 500, b.h * 0.48, 'Inter', text, b.w);
       ctx.font = `500 ${s}px "Inter"`;
       ctx.textAlign = 'right';
-      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = s * 0.4;
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillText(text, b.x + b.w, b.y + b.h * 0.8);
+      ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = s * 0.45;
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.fillText(text, b.x + b.w, b.y + b.h * 0.75);
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
     }
   }

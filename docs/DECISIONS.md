@@ -37,8 +37,9 @@ Index: [D1 Pure frames](#d1) · [D2 Stack](#d2) · [D3 Resampling](#d3) · [D4 E
 - Encoding: WebCodecs H.264 through Mediabunny (`CanvasSource` → MP4 `BufferTarget`, `fastStart: 'in-memory'`).
 - Fonts are bundled with `@fontsource/*` (Inter, Archivo, Oswald). Canvas text needs the fonts loaded
   before drawing, and there's no CDN dependency at export time.
-- Attribution required by OSM, OpenFreeMap and EOX is drawn into the video by the overlay renderer
-  (the MapLibre attribution control is off).
+- Attribution required by OSM, OpenMapTiles, Mapterhorn, and Esri is drawn concisely into the video by the overlay renderer
+  (`© OpenStreetMap · © OpenMapTiles · © Mapterhorn` in vector, `© OpenStreetMap · © Mapterhorn · © Esri, Maxar` in satellite).
+  This keeps the font crisp and legible without aggressive shrinking. The MapLibre DOM attribution control is disabled.
 
 <a id="d3"></a>
 ## D3. Resample tracks onto a uniform grid; distance from raw points
