@@ -10,7 +10,7 @@ import { autoExaggeration, type PlanSettings } from '../core/timeline/build';
 import type { MapStyle } from '../core/map/createMap';
 
 export const Settings = z.object({
-  durationS: z.number().min(10).max(90),
+  durationS: z.number().min(10).max(90).default(28),
   mode: z.enum(['distance', 'time']),
   cameraMode: z.enum(['cinematic', 'chase']).default('cinematic'),
   pitch: z.number().min(35).max(75).default(50),
@@ -26,7 +26,7 @@ export const Settings = z.object({
 export type Settings = z.infer<typeof Settings>;
 
 export const DEFAULT_SETTINGS: Settings = {
-  durationS: 25, mode: 'distance', cameraMode: 'cinematic',
+  durationS: 28, mode: 'distance', cameraMode: 'cinematic',
   pitch: 50, distanceScale: 1.1,
   distanceCinematic: 1.1, distanceChase: 1.1,
   pitchCinematic: 50, pitchChase: 62,
