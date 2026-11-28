@@ -32,7 +32,15 @@ export function App() {
     >
       <header className="topbar">
         <div className="brand">
-          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden><rect width="32" height="32" rx="8" fill="var(--accent)"/><path d="M6 23 L13 12 L18 19 L21 15 L26 23 Z" fill="#fff"/></svg>
+          <svg viewBox="0 0 1024 1024" width="26" height="26" aria-hidden style={{ borderRadius: 6, overflow: 'hidden' }}>
+            <rect width="1024" height="1024" fill="#FFFFFF" />
+            <circle cx="694" cy="512" r="130" fill="var(--accent, #FF5A1F)" />
+            <g fill="none" stroke="var(--accent, #FF5A1F)" strokeWidth="60" strokeLinecap="round">
+              <path d="M424 512H229" opacity="0.9" />
+              <path d="M471 363H304" opacity="0.6" />
+              <path d="M471 661H304" opacity="0.6" />
+            </g>
+          </svg>
           <span>GPX Flyover</span>
         </div>
         <div className="topbar-mid">

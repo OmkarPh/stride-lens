@@ -88,3 +88,26 @@ Video cards and metrics are rendered onto an HTML5 2D canvas overlay in sync wit
 | Profile Scrubber Dot | Dynamic `accent` | Current position dot on the elevation profile sparkline |
 | Text Drop Shadows | `rgba(0, 0, 0, 0.55)` to `0.85` | Ensures text readability against all map backgrounds and bright snow |
 | Watermark & Credits | `rgba(255, 255, 255, 0.88)` | MapLibre & data provider legal attribution with drop shadow |
+
+---
+
+## 6. App Icon & Brand Assets
+
+The brand icon features a pure alpine white backdrop with an active runner marker (`#FF5A1F` circle at cx=694, cy=512) and three speed/stride trail lines (`stroke-width: 60`, rounded caps) indicating velocity and flight.
+
+### Asset Formats & Locations
+
+| File | Format | Dimensions | Purpose |
+|---|---|---|---|
+| `public/app-icon-white.svg` | SVG | 1024×1024 | Master vector source (square white background) |
+| `public/favicon.svg` | SVG | 1024×1024 | Responsive vector favicon with 20% squircle radius (`rx="200"`) |
+| `public/favicon.ico` | Multi-res ICO | 16×16, 32×32 | Legacy browser tab & desktop shortcut icon |
+| `public/favicon-16x16.png` | PNG | 16×16 | Standard desktop browser tab favicon |
+| `public/favicon-32x32.png` | PNG | 32×32 | High-DPI / Retina browser tab favicon |
+| `public/apple-touch-icon.png` | PNG | 180×180 | Apple iOS home screen bookmark icon |
+| `public/icon-192.png` | PNG | 192×192 | Android & PWA web manifest standard icon |
+| `public/icon-512.png` | PNG | 512×512 | PWA splash screen & high-resolution app store icon |
+| `public/app-icon.png` | PNG | 1024×1024 | Full resolution master app icon (squircle) |
+| `public/app-icon-square.png` | PNG | 1024×1024 | Full resolution master app icon (full bleed square) |
+| `public/manifest.json` | Web App Manifest | — | Standalone PWA installation metadata |
+
