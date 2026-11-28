@@ -133,8 +133,8 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   if (isCinematic) {
     // --- Cinematic Mode (D25):
     // Active forward flight tracking the runner's journey across the landscape.
-    // Uses a generous lookahead (~1200m) and heavy 3s damping to eliminate switchback spins.
-    const lookAheadM = clamp(L * 0.12, 800, 2500);
+    // Generous lookahead and damping to eliminate switchback spins.
+    const lookAheadM = clamp(L * 0.10, 600, 2000);
     const heading = new Float64Array(mainFrames);
     for (let k = 0; k < mainFrames; k++) {
       const d = dAt[k];
@@ -142,19 +142,18 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 50) { b = a; a = pathAt(d - lookAheadM); }
       heading[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);
     }
-    const alphaCinematic = 1 - Math.exp(-1 / (fps * 3.0));
+    const alphaCinematic = 1 - Math.exp(-1 / (fps * 2.5));
     hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alphaCinematic), alphaCinematic);
 
+    const back = D * Math.sin(pitch);
+    const lead = Math.min(back * 0.12, 80);
     for (let k = 0; k < mainFrames; k++) {
-      const ahead = pathAt(dAt[k] + 200);
-      rawTgtX[k] = dotXY[k][0] * 0.5 + ahead[0] * 0.5;
-      rawTgtY[k] = dotXY[k][1] * 0.5 + ahead[1] * 0.5;
+      rawTgtX[k] = dotXY[k][0] + Math.sin(hS[k]) * lead;
+      rawTgtY[k] = dotXY[k][1] + Math.cos(hS[k]) * lead;
     }
   } else {
     // --- Chase Mode with Jitter Prevention (D6, D25):
-    // 1. Expanded lookahead (650m vs 400m) and increased damping (1.6s vs 0.9s) to stop snappy yawing.
-    // 2. Centered target smoothing to eliminate micro-vibrations from raw GPS points.
-    const lookAheadM = clamp(L * 0.06, 500, 1000);
+    const lookAheadM = clamp(L * 0.06, 400, 1000);
     const heading = new Float64Array(mainFrames);
     for (let k = 0; k < mainFrames; k++) {
       const d = dAt[k];
@@ -165,34 +164,72 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     const alphaChase = 1 - Math.exp(-1 / (fps * 1.6));
     hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alphaChase), alphaChase);
 
+    const back = D * Math.sin(pitch);
+    const lead = Math.min(back * 0.10, 60);
     for (let k = 0; k < mainFrames; k++) {
-      const ahead = pathAt(dAt[k] + 150);
-      rawTgtX[k] = dotXY[k][0] * 0.55 + ahead[0] * 0.45;
-      rawTgtY[k] = dotXY[k][1] * 0.55 + ahead[1] * 0.45;
+      rawTgtX[k] = dotXY[k][0] + Math.sin(hS[k]) * lead;
+      rawTgtY[k] = dotXY[k][1] + Math.cos(hS[k]) * lead;
     }
   }
 
-  // Centered smoothing on target coordinates removes GPS micro-jitter
-  const wTgt = isCinematic ? Math.max(2, Math.round(fps * 2.5)) : Math.max(2, Math.round(fps * 0.8));
+  // Centered smoothing on target coordinates removes GPS micro-jitter while staying anchored to the runner
+  const wTgt = Math.max(2, Math.round(fps * 0.8));
   const smTx = movingAverage(movingAverage(rawTgtX, wTgt), wTgt);
   const smTy = movingAverage(movingAverage(rawTgtY, wTgt), wTgt);
 
   const tgt: { x: number; y: number; alt: number }[] = [];
   const cam: { x: number; y: number }[] = [];
 
+  const back = D * Math.sin(pitch);
   for (let k = 0; k < mainFrames; k++) {
-    const x = smTx[k], y = smTy[k];
-    const [tl, tt] = proj.toLonLat(x, y);
+    let tx = smTx[k], ty = smTy[k];
+    let cx = tx - Math.sin(hS[k]) * back;
+    let cy = ty - Math.cos(hS[k]) * back;
+
+    // Viewport safety clamp: ensure the runner dotXY[k] ALWAYS stays comfortably within the view
+    const px = dotXY[k][0], py = dotXY[k][1];
+    const dx = tx - cx, dy = ty - cy;
+    const len = Math.hypot(dx, dy) || 1;
+    const fx = dx / len, fy = dy / len;
+    const rx = fy, ry = -fx;
+
+    const vpx = px - cx, vpy = py - cy;
+    let fwd = vpx * fx + vpy * fy;
+
+    // 1. Forward distance clamp: runner must remain comfortably in lower-middle view
+    // (fracY bounded between ~0.38 and ~0.82)
+    const minFwd = len * 0.78;
+    const maxFwd = len * 1.22;
+    if (fwd < minFwd) {
+      const shift = minFwd - fwd;
+      cx -= fx * shift; cy -= fy * shift;
+      tx -= fx * shift; ty -= fy * shift;
+    } else if (fwd > maxFwd) {
+      const shift = fwd - maxFwd;
+      cx += fx * shift; cy += fy * shift;
+      tx += fx * shift; ty += fy * shift;
+    }
+
+    // 2. Lateral clamp: runner must stay within safe horizontal screen margins
+    // MapLibre horizontal FOV: tan(HFOV/2) = (s.aspect / 3)
+    const updatedFwd = (px - cx) * fx + (py - cy) * fy;
+    const maxLat = Math.max(30, updatedFwd * (s.aspect / 3) * 0.58);
+    const updatedLat = (px - cx) * rx + (py - cy) * ry;
+    if (Math.abs(updatedLat) > maxLat) {
+      const latShift = updatedLat > maxLat ? (updatedLat - maxLat) : (updatedLat + maxLat);
+      cx += rx * latShift; cy += ry * latShift;
+      tx += rx * latShift; ty += ry * latShift;
+    }
+
+    const [tl, tt] = proj.toLonLat(tx, ty);
     const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
-    tgt.push({ x, y, alt: tAlt });
-    const back = D * Math.sin(pitch);
-    const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
+    tgt.push({ x: tx, y: ty, alt: tAlt });
     cam.push({ x: cx, y: cy });
   }
 
   // Smooth camera coordinates directly in Chase mode to eliminate high-frequency lateral chatter
   if (!isCinematic) {
-    const wCam = Math.max(2, Math.round(fps * 0.6));
+    const wCam = Math.max(2, Math.round(fps * 0.5));
     const rawCx = new Float64Array(cam.map(c => c.x));
     const rawCy = new Float64Array(cam.map(c => c.y));
     const smCx = movingAverage(rawCx, wCam);
@@ -241,12 +278,27 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   const ext = Math.max(bx1 - bx0, by1 - by0);
   const D0 = Math.max(D * 1.6, 1.05 * ext / (2 * Math.tan(VFOV / 2) * Math.min(1, s.aspect)));
   const overPitch = 45 * Math.PI / 180;
-  const overview = (h: number) => ({
+  const overviewOutro = (h: number) => ({
     x: cx0 - Math.sin(h) * D0 * Math.sin(overPitch),
     y: cy0 - Math.cos(h) * D0 * Math.sin(overPitch),
     alt: overviewTargetAlt + D0 * Math.cos(overPitch),
     tx: cx0, ty: cy0, tAlt: overviewTargetAlt,
   });
+
+  const h0 = hS[0], hEnd = hS[mainFrames - 1];
+
+  // Intro overview: clearly frames the STARTING POINT of the run (D12)
+  const startX = dotXY[0][0], startY = dotXY[0][1];
+  const [sLon, sLat] = proj.toLonLat(startX, startY);
+  const startAlt = ground(sLon, sLat, track.ele[0]);
+  const introDist = D * 1.5;
+  const introPitch = 45 * Math.PI / 180;
+  const overviewIntro = {
+    x: startX - Math.sin(h0) * introDist * Math.sin(introPitch),
+    y: startY - Math.cos(h0) * introDist * Math.sin(introPitch),
+    alt: startAlt + introDist * Math.cos(introPitch),
+    tx: startX, ty: startY, tAlt: startAlt,
+  };
 
   type Cam = { x: number; y: number; alt: number; tx: number; ty: number; tAlt: number };
   const chase = (k: number): Cam => ({ x: cam[k].x, y: cam[k].y, alt: alt[k], tx: tgt[k].x, ty: tgt[k].y, tAlt: tAltS[k] });
@@ -268,10 +320,9 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     });
   };
 
-  const h0 = hS[0], hEnd = hS[mainFrames - 1];
   for (let k = 0; k < introFrames; k++) {
     const t = easeInOutCubic(introFrames > 1 ? k / (introFrames - 1) : 1);
-    pushFrame(0, lerpCam(overview(h0), chase(0), t));
+    pushFrame(0, lerpCam(overviewIntro, chase(0), t));
   }
   // Pace/speed cards update twice a second (like a watch) instead of every frame: the held value is
   // sampled from the smoothed series, so it stays a pure function of the frame index.
@@ -301,7 +352,7 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   for (let k = 0; k < outroFrames; k++) {
     const u = outroFrames > 1 ? k / (outroFrames - 1) : 1;
     const orbit = hEnd + (30 * Math.PI / 180) * u;
-    pushFrame(n - 1, lerpCam(chase(mainFrames - 1), overview(orbit), easeInOutCubic(Math.min(1, u * 1.6))));
+    pushFrame(n - 1, lerpCam(chase(mainFrames - 1), overviewOutro(orbit), easeInOutCubic(Math.min(1, u * 1.6))));
     frames[frames.length - 1].stats.isFinal = true;
     frames[frames.length - 1].stats.speed = overallSpeed;
   }
