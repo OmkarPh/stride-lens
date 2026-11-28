@@ -207,9 +207,13 @@ export function drawOverlays(
       const pad = b.h * 0.14;
       const planned = opts.plannedTime && (p.stat === 'pace' || p.stat === 'speed' || p.stat === 'elapsed');
       ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.font = `600 ${b.h * 0.19}px "Inter"`;
+      const isFinalPace = frame.stats.isFinal && p.stat === 'pace';
+      const isFinalSpeed = frame.stats.isFinal && p.stat === 'speed';
+      const baseLabel = isFinalPace ? 'Final pace' : isFinalSpeed ? 'Final speed' : STAT_LABELS[p.stat];
+      const label = baseLabel.toUpperCase() + (planned ? ' · PLAN' : '');
+      const labelSize = fitFont(ctx, 600, b.h * 0.19, 'Inter', label, b.w - pad * 2);
+      ctx.font = `600 ${labelSize}px "Inter"`;
       ctx.textAlign = 'left';
-      const label = STAT_LABELS[p.stat].toUpperCase() + (planned ? ' · PLAN' : '');
       ctx.fillText(label, b.x + pad, b.y + pad + b.h * 0.16);
       const [val, unit] = formatStat(p.stat, frame.stats, layout.units);
       ctx.font = `600 ${b.h * 0.2}px "Inter"`;

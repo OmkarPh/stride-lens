@@ -70,6 +70,12 @@ describe('timeline', () => {
     expect(tlChase.frames).toHaveLength(600);
     // Cinematic camera sits at a wider distance / higher altitude than Chase mode
     expect(tlCinematic.frames[300].camera.alt).toBeGreaterThan(tlChase.frames[300].camera.alt);
+
+    // Final pace at end of run / outro
+    const lastFrame = tlCinematic.frames[tlCinematic.frames.length - 1];
+    expect(lastFrame.stats.isFinal).toBe(true);
+    const expectedOverallSpeed = tr.dist[tr.dist.length - 1] / tr.moving[tr.moving.length - 1];
+    expect(lastFrame.stats.speed).toBeCloseTo(expectedOverallSpeed, 4);
   });
 });
 

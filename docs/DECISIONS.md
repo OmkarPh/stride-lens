@@ -330,5 +330,10 @@ Device exports such as `20260802_171348.gpx` or generic track names become
   the override.
 - **Multi-row fallback:** if the user selects more than 3 stat cards (4–6), cards move to the bottom stacked
   in two rows directly above the elevation profile (or right above attribution at the very bottom if profile is disabled).
+- **Final Pace on completion & zoom-out:** when the runner completes the route (the final finish transition frames and all outro zoom-out frames),
+  the pace card changes its label to **"FINAL PACE"** (or `"FINAL SPEED"`) and displays the true overall average pace computed from
+  total distance and total moving time (`totalDist / totalMoving`, or elapsed time if untimed/no stops), rather than the momentary rolling pace
+  of the final stretch.
+
 
 

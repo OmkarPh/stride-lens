@@ -25,8 +25,11 @@ export interface FrameState {
   progress: number;           // 0..1 of route length, for the line gradient
   camera: { lon: number; lat: number; alt: number;      // camera position, metres
             tLon: number; tLat: number; tAlt: number };  // look-at target
-  stats: { speed: number; dist: number; ele: number; gain: number;
-           grade: number; elapsed: number; moving: number; clock: number; hr?: number };
+  stats: {
+    speed: number; dist: number; ele: number; gain: number;
+    grade: number; elapsed: number; moving: number; clock: number; hr?: number;
+    isFinal?: boolean;
+  };
 }
 
 export interface Timeline {

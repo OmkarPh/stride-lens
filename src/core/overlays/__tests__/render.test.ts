@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LAYOUT, Layout } from '../schema';
-import { placeWidgets } from '../render';
+import { drawOverlays, placeWidgets } from '../render';
 
 describe('overlay placement', () => {
   it('defaults to 3 stats: pace, elevation, distance', () => {
@@ -90,5 +90,36 @@ describe('overlay placement', () => {
 
     // When profile is disabled, bottom cards drop lower into the space where profile was
     expect(lowestStatNoProf).toBeGreaterThan(lowestStatWithProf);
+  });
+
+  it('draws "FINAL PACE" label when frame.stats.isFinal is true', () => {
+    const layout = { ...DEFAULT_LAYOUT, stats: ['pace' as const], profile: false };
+    const frame = {
+      sampleIndex: 100, lon: 0, lat: 0, progress: 1,
+      camera: { lon: 0, lat: 0, alt: 1000, tLon: 0, tLat: 0, tAlt: 0 },
+      stats: { speed: 3.333, dist: 10000, ele: 100, gain: 50, grade: 0, elapsed: 3000, moving: 3000, clock: 0, isFinal: true },
+    };
+    const track = {
+      name: 'Test', hasTime: true, hasHeartRate: false, startTime: 0, elevationSource: 'none' as const,
+      t: new Float64Array([0, 3000]), lon: new Float64Array([0, 0]), lat: new Float64Array([0, 0]),
+      ele: new Float32Array([100, 100]), dist: new Float64Array([0, 10000]), speed: new Float32Array([3.3, 3.3]),
+      paceSpeed: new Float32Array([3.3, 3.3]), grade: new Float32Array([0, 0]), gain: new Float32Array([0, 50]),
+      moving: new Float64Array([0, 3000]), bbox: [0, 0, 0, 0] as [number, number, number, number],
+    };
+
+    const filledTexts: string[] = [];
+    const dummyCtx = {
+      clearRect: () => {}, fillStyle: '', font: '', textAlign: '', textBaseline: '', shadowColor: '',
+      shadowBlur: 0, shadowOffsetY: 0, beginPath: () => {}, roundRect: () => {}, fill: () => {},
+      measureText: (txt: string) => ({ width: txt.length * 8 }),
+      fillText: (txt: string) => { filledTexts.push(txt); },
+      save: () => {}, restore: () => {}, rect: () => {}, clip: () => {}, stroke: () => {},
+      lineWidth: 1, lineJoin: '', globalAlpha: 1, moveTo: () => {}, lineTo: () => {},
+      closePath: () => {}, arc: () => {}, fillRect: () => {},
+    } as unknown as CanvasRenderingContext2D;
+
+    drawOverlays(dummyCtx, layout, frame, track, 1080, 1920, { current: undefined }, { satellite: false, plannedTime: false });
+
+    expect(filledTexts).toContain('FINAL PACE');
   });
 });

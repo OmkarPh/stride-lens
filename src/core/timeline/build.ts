@@ -279,14 +279,31 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   // 10 km run shows the trend rather than every surge.
   const hold = Math.max(1, Math.round(fps / 2));
   const paceSpeed = paceForVideo(track, mainFrames / fps);
+
+  // Overall pace for the end of the run (total distance / total moving or elapsed time)
+  const totalDist = track.dist[n - 1];
+  const totalMoving = track.moving[n - 1];
+  const totalElapsed = track.t[n - 1];
+  const finalTime = track.hasTime && totalMoving > 0 ? totalMoving : totalElapsed;
+  const overallSpeed = finalTime > 0 ? totalDist / finalTime : at(paceSpeed, n - 1);
+  const finishTransitionFrames = Math.min(Math.round(fps * 0.3), Math.floor(mainFrames / 2));
+
   for (let k = 0; k < mainFrames; k++) {
     pushFrame(idx[k], chase(k));
-    frames[frames.length - 1].stats.speed = at(paceSpeed, idx[k - (k % hold)]);
+    const isAtEnd = k >= mainFrames - finishTransitionFrames;
+    if (isAtEnd) {
+      frames[frames.length - 1].stats.isFinal = true;
+      frames[frames.length - 1].stats.speed = overallSpeed;
+    } else {
+      frames[frames.length - 1].stats.speed = at(paceSpeed, idx[k - (k % hold)]);
+    }
   }
   for (let k = 0; k < outroFrames; k++) {
     const u = outroFrames > 1 ? k / (outroFrames - 1) : 1;
     const orbit = hEnd + (30 * Math.PI / 180) * u;
     pushFrame(n - 1, lerpCam(chase(mainFrames - 1), overview(orbit), easeInOutCubic(Math.min(1, u * 1.6))));
+    frames[frames.length - 1].stats.isFinal = true;
+    frames[frames.length - 1].stats.speed = overallSpeed;
   }
 
   return { fps, frames, introFrames, outroFrames, exaggeration: ex };
