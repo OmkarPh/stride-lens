@@ -210,6 +210,9 @@ caught this ([B14](BUGS.md#b14)).
   back to defaults, so a schema change never breaks startup.
 - Prefs (settings + layout) persist to IndexedDB with idb-keyval, key `flyover:prefs`. Note that a
   browser profile used for testing keeps old prefs. The last file isn't persisted.
+- **Independent camera controls:** Distance multiplier (`distanceCinematic` vs `distanceChase`) and tilt
+  (`pitchCinematic` vs `pitchChase`) are stored independently per camera mode and cached locally, so switching
+  between Cinematic and Chase restores each mode's preferred framing.
 - Replanning is debounced by 120 ms and sequenced (`planSeq`), so stale worker results are dropped. The
   current frame keeps its fractional position when the frame count changes.
 - Defaults: 25 s, distance mode ("Steady"), pitch 62°, distance 1×, exaggeration auto, outdoor style, 9:16.

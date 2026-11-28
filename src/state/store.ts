@@ -13,8 +13,12 @@ export const Settings = z.object({
   durationS: z.number().min(10).max(90),
   mode: z.enum(['distance', 'time']),
   cameraMode: z.enum(['cinematic', 'chase']).default('cinematic'),
-  pitch: z.number().min(35).max(75),
-  distanceScale: z.number().min(0.5).max(2),
+  pitch: z.number().min(35).max(75).default(50),
+  distanceScale: z.number().min(0.5).max(2).default(1),
+  distanceCinematic: z.number().min(0.5).max(2).default(1),
+  distanceChase: z.number().min(0.5).max(2).default(1),
+  pitchCinematic: z.number().min(35).max(75).default(50),
+  pitchChase: z.number().min(35).max(75).default(62),
   exaggeration: z.union([z.literal('auto'), z.number().min(1).max(3)]),
   style: z.enum(['vector', 'satellite']),
   plannedPaceSecPerKm: z.number().min(120).max(1200),
@@ -22,9 +26,18 @@ export const Settings = z.object({
 export type Settings = z.infer<typeof Settings>;
 
 export const DEFAULT_SETTINGS: Settings = {
-  durationS: 25, mode: 'distance', cameraMode: 'cinematic', pitch: 62, distanceScale: 1, exaggeration: 'auto',
-  style: 'vector', plannedPaceSecPerKm: 360,
+  durationS: 25, mode: 'distance', cameraMode: 'cinematic',
+  pitch: 50, distanceScale: 1,
+  distanceCinematic: 1, distanceChase: 1,
+  pitchCinematic: 50, pitchChase: 62,
+  exaggeration: 'auto', style: 'vector', plannedPaceSecPerKm: 360,
 };
+
+export const effectiveDistance = (s: Settings): number =>
+  s.cameraMode === 'chase' ? (s.distanceChase ?? s.distanceScale ?? 1) : (s.distanceCinematic ?? s.distanceScale ?? 1);
+
+export const effectivePitch = (s: Settings): number =>
+  s.cameraMode === 'chase' ? (s.pitchChase ?? s.pitch ?? 62) : (s.pitchCinematic ?? s.pitch ?? 50);
 
 export interface LoadInfo { ms: number; demZoom: number; demTiles: number; points: number; dem: DemChoice }
 
@@ -113,7 +126,7 @@ export const useStore = create<State>((set, get) => ({
     const seq = ++planSeq;
     const ps: PlanSettings = {
       durationS: settings.durationS, fps: FPS, mode: settings.mode, cameraMode: settings.cameraMode,
-      pitch: settings.pitch, distanceScale: settings.distanceScale, aspect: aspectRatio(layout.aspect),
+      pitch: effectivePitch(settings), distanceScale: effectiveDistance(settings), aspect: aspectRatio(layout.aspect),
       exaggeration: effectiveExaggeration(settings, track),
     };
     const timeline = await trackWorker().plan(ps);

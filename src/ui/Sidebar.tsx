@@ -1,4 +1,4 @@
-import { useStore, effectiveExaggeration } from '../state/store';
+import { useStore, effectiveExaggeration, effectiveDistance, effectivePitch } from '../state/store';
 import { ASPECTS, FONTS, STAT_TYPES, type StatType } from '../core/overlays/schema';
 import { STAT_LABELS, hms } from '../core/overlays/format';
 import { Field, Section, Segmented, Slider, Toggle } from './controls';
@@ -74,11 +74,13 @@ export function Sidebar() {
           <Segmented value={settings.style} onChange={v => setSettings({ style: v })}
             options={[{ value: 'vector', label: 'Outdoor' }, { value: 'satellite', label: 'Satellite' }]} />
         </Field>
-        <Field label="Tilt" value={`${settings.pitch}°`}>
-          <Slider min={45} max={75} step={1} value={settings.pitch} onChange={v => setSettings({ pitch: v })} />
+        <Field label="Tilt" value={`${effectivePitch(settings)}°`}>
+          <Slider min={35} max={75} step={1} value={effectivePitch(settings)}
+            onChange={v => setSettings(settings.cameraMode === 'chase' ? { pitchChase: v, pitch: v } : { pitchCinematic: v, pitch: v })} />
         </Field>
-        <Field label="Distance" value={`${settings.distanceScale.toFixed(2)}×`}>
-          <Slider min={0.5} max={2} step={0.05} value={settings.distanceScale} onChange={v => setSettings({ distanceScale: v })} />
+        <Field label="Distance" value={`${effectiveDistance(settings).toFixed(2)}×`}>
+          <Slider min={0.5} max={2} step={0.05} value={effectiveDistance(settings)}
+            onChange={v => setSettings(settings.cameraMode === 'chase' ? { distanceChase: v, distanceScale: v } : { distanceCinematic: v, distanceScale: v })} />
         </Field>
         <Field label="Terrain" value={`${effectiveExaggeration(settings, track).toFixed(1)}×${settings.exaggeration === 'auto' ? ' auto' : ''}`}>
           <div className="row">

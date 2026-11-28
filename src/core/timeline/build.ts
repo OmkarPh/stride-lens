@@ -115,7 +115,7 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   const D = isCinematic
     ? clamp(diag * 0.38, 1500, 5000) * s.distanceScale
     : clamp(diag * 0.24, 1200, 3800) * s.distanceScale;
-  const pitch = (isCinematic ? clamp(s.pitch * 0.88, 42, 58) : s.pitch) * Math.PI / 180;
+  const pitch = s.pitch * Math.PI / 180;
 
   // --- main section
   const idx = sampleIndices(track, s, mainFrames);
