@@ -58,3 +58,4 @@ See [D7](DECISIONS.md#d7).
 - [DECISIONS.md](DECISIONS.md): why things are done this way
 - [BUGS.md](BUGS.md): problems we hit, root causes, and fixes
 - [THEME.md](THEME.md): color theme, design tokens, HUD overlay styling, and 3D map layer aesthetics
+- [ROADMAP.md](ROADMAP.md): planned features, music/soundtrack presets, and product roadmap
