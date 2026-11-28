@@ -30,6 +30,7 @@ export interface FrameState {
     grade: number; elapsed: number; moving: number; clock: number; hr?: number;
     isFinal?: boolean;
   };
+  hideDot?: boolean;
 }
 
 export interface Timeline {

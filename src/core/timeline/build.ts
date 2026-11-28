@@ -271,7 +271,7 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   const alt = new Float64Array(mainFrames);
   for (let k = 0; k < mainFrames; k++) alt[k] = base[k] + extraS[k];
 
-  // --- overview camera for intro/outro (D12)
+  // --- overview cameras (D12)
   const [cLon, cLat] = proj.toLonLat(cx0, cy0);
   let gSum = 0; for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 200))) gSum += track.ele[i];
   const overviewTargetAlt = ground(cLon, cLat, gSum / Math.ceil(n / Math.max(1, Math.floor(n / 200))));
@@ -287,28 +287,31 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
 
   const h0 = hS[0], hEnd = hS[mainFrames - 1];
 
-  // Intro overview: clearly frames the STARTING POINT of the run (D12)
-  const startX = dotXY[0][0], startY = dotXY[0][1];
-  const [sLon, sLat] = proj.toLonLat(startX, startY);
-  const startAlt = ground(sLon, sLat, track.ele[0]);
-  const introDist = D * 1.5;
-  const introPitch = 45 * Math.PI / 180;
-  const overviewIntro = {
-    x: startX - Math.sin(h0) * introDist * Math.sin(introPitch),
-    y: startY - Math.cos(h0) * introDist * Math.sin(introPitch),
-    alt: startAlt + introDist * Math.cos(introPitch),
-    tx: startX, ty: startY, tAlt: startAlt,
+  // Strava-style sky top-down view: starts vertically straight from the sky (pitch ~0°)
+  // zoomed out showing the entire area required for the run.
+  const skyAlt = Math.max(D * 3.5, (1.25 * ext) / (2 * Math.tan(VFOV / 2) * Math.min(1, s.aspect))) + overviewTargetAlt;
+  const skyTopDown: Cam = {
+    x: cx0 - Math.sin(h0) * 0.1,
+    y: cy0 - Math.cos(h0) * 0.1,
+    alt: skyAlt,
+    tx: cx0, ty: cy0, tAlt: overviewTargetAlt,
   };
 
   type Cam = { x: number; y: number; alt: number; tx: number; ty: number; tAlt: number };
   const chase = (k: number): Cam => ({ x: cam[k].x, y: cam[k].y, alt: alt[k], tx: tgt[k].x, ty: tgt[k].y, tAlt: tAltS[k] });
   const lerpCam = (a: Cam, b: Cam, t: number): Cam => ({
-    x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, alt: a.alt + (b.alt - a.alt) * t,
-    tx: a.tx + (b.tx - a.tx) * t, ty: a.ty + (b.ty - a.ty) * t, tAlt: a.tAlt + (b.tAlt - a.tAlt) * t,
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    alt: a.alt > 0 && b.alt > 0
+      ? Math.exp(Math.log(a.alt) * (1 - t) + Math.log(b.alt) * t)
+      : a.alt + (b.alt - a.alt) * t,
+    tx: a.tx + (b.tx - a.tx) * t,
+    ty: a.ty + (b.ty - a.ty) * t,
+    tAlt: a.tAlt + (b.tAlt - a.tAlt) * t,
   });
 
   const frames: FrameState[] = [];
-  const pushFrame = (si: number, c: Cam) => {
+  const pushFrame = (si: number, c: Cam, hideDot?: boolean) => {
     const [lonC, latC] = proj.toLonLat(c.x, c.y);
     const [tLon, tLat] = proj.toLonLat(c.tx, c.ty);
     frames.push({
@@ -317,12 +320,13 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
       progress: L > 0 ? at(track.dist, si) / L : 0,
       camera: { lon: lonC, lat: latC, alt: c.alt, tLon, tLat, tAlt: c.tAlt },
       stats: statsAt(track, si),
+      hideDot,
     });
   };
 
   for (let k = 0; k < introFrames; k++) {
     const t = easeInOutCubic(introFrames > 1 ? k / (introFrames - 1) : 1);
-    pushFrame(0, lerpCam(overviewIntro, chase(0), t));
+    pushFrame(0, lerpCam(skyTopDown, chase(0), t), true);
   }
   // Pace/speed cards update twice a second (like a watch) instead of every frame: the held value is
   // sampled from the smoothed series, so it stays a pure function of the frame index.

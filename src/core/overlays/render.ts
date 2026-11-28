@@ -241,13 +241,15 @@ export function drawOverlays(
       ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.5, b.h * 0.025); ctx.lineJoin = 'round';
       ctx.stroke(pc.path);
       // marker
-      const range = Math.max(30, pc.maxE - pc.minE);
-      const padT = inner.h * 0.18, padB = inner.h * 0.14;
-      const my = inner.y + inner.h - padB - ((frame.stats.ele - pc.minE) / range) * (inner.h - padT - padB);
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = Math.max(1, b.h * 0.012);
-      ctx.beginPath(); ctx.moveTo(cx, b.y + b.h * 0.1); ctx.lineTo(cx, b.y + b.h * 0.92); ctx.stroke();
-      ctx.fillStyle = layout.accent; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, b.h * 0.03);
-      ctx.beginPath(); ctx.arc(cx, my, Math.max(3, b.h * 0.07), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (!frame.hideDot) {
+        const range = Math.max(30, pc.maxE - pc.minE);
+        const padT = inner.h * 0.18, padB = inner.h * 0.14;
+        const my = inner.y + inner.h - padB - ((frame.stats.ele - pc.minE) / range) * (inner.h - padT - padB);
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = Math.max(1, b.h * 0.012);
+        ctx.beginPath(); ctx.moveTo(cx, b.y + b.h * 0.1); ctx.lineTo(cx, b.y + b.h * 0.92); ctx.stroke();
+        ctx.fillStyle = layout.accent; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, b.h * 0.03);
+        ctx.beginPath(); ctx.arc(cx, my, Math.max(3, b.h * 0.07), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
     } else if (p.kind === 'title') {
       const text = (layout.title.text || track.name).trim();
       ctx.textAlign = 'left';
