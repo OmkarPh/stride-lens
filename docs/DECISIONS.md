@@ -146,7 +146,7 @@ DOM markers aren't part of the WebGL canvas, so they'd be missing from the expor
 <a id="d12"></a>
 ## D12. Intro and outro: overview shots
 
-- 2 s intro and 2 s outro (`INTRO_S`, `OUTRO_S`).
+- 2 s intro and 3 s outro (`INTRO_S`, `OUTRO_S`).
 - The overview camera is at 45° pitch, at `D0 = max(1.6·D, 1.05·extent / (2·tan(vfov/2)·min(1, aspect)))`,
   so the whole route fits the narrow side of the frame.
 - The intro eases (cubic) from the overview into the chase camera. The outro eases back out while

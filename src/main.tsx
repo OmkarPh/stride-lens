@@ -7,6 +7,13 @@ import '@fontsource/archivo/700.css';
 import '@fontsource/oswald/700.css';
 import { App } from './ui/App';
 import './ui/app.css';
+import { useStore } from './state/store';
+import { getPreviewMap } from './core/map/previewMap';
+
+if (import.meta.env.DEV) {
+  (window as any).__useStore = useStore;
+  (window as any).__getPreviewMap = getPreviewMap;
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

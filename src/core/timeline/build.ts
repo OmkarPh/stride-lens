@@ -19,7 +19,7 @@ export interface PlanSettings {
 }
 
 export const INTRO_S = 2;
-export const OUTRO_S = 2;
+export const OUTRO_S = 3;
 const VFOV = 36.87 * Math.PI / 180;      // MapLibre default field of view
 const CLEARANCE = 150;                   // metres above ground for the camera
 

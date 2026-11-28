@@ -14,9 +14,9 @@ export const Settings = z.object({
   mode: z.enum(['distance', 'time']),
   cameraMode: z.enum(['cinematic', 'chase']).default('cinematic'),
   pitch: z.number().min(35).max(75).default(50),
-  distanceScale: z.number().min(0.5).max(2).default(1),
-  distanceCinematic: z.number().min(0.5).max(2).default(1),
-  distanceChase: z.number().min(0.5).max(2).default(1),
+  distanceScale: z.number().min(0.5).max(2).default(1.1),
+  distanceCinematic: z.number().min(0.5).max(2).default(1.1),
+  distanceChase: z.number().min(0.5).max(2).default(1.1),
   pitchCinematic: z.number().min(35).max(75).default(50),
   pitchChase: z.number().min(35).max(75).default(62),
   exaggeration: z.union([z.literal('auto'), z.number().min(1).max(3)]),
@@ -27,14 +27,14 @@ export type Settings = z.infer<typeof Settings>;
 
 export const DEFAULT_SETTINGS: Settings = {
   durationS: 25, mode: 'distance', cameraMode: 'cinematic',
-  pitch: 50, distanceScale: 1,
-  distanceCinematic: 1, distanceChase: 1,
+  pitch: 50, distanceScale: 1.1,
+  distanceCinematic: 1.1, distanceChase: 1.1,
   pitchCinematic: 50, pitchChase: 62,
   exaggeration: 'auto', style: 'vector', plannedPaceSecPerKm: 360,
 };
 
 export const effectiveDistance = (s: Settings): number =>
-  s.cameraMode === 'chase' ? (s.distanceChase ?? s.distanceScale ?? 1) : (s.distanceCinematic ?? s.distanceScale ?? 1);
+  s.cameraMode === 'chase' ? (s.distanceChase ?? s.distanceScale ?? 1.1) : (s.distanceCinematic ?? s.distanceScale ?? 1.1);
 
 export const effectivePitch = (s: Settings): number =>
   s.cameraMode === 'chase' ? (s.pitchChase ?? s.pitch ?? 62) : (s.pitchCinematic ?? s.pitch ?? 50);
