@@ -30,8 +30,9 @@ Index: [D1 Pure frames](#d1) · [D2 Stack](#d2) · [D3 Resampling](#d3) · [D4 E
 - MapLibre GL JS 5 with the OpenFreeMap "liberty" vector style. No API key; tiles are cacheable for years.
 - Terrain: Mapterhorn Terrarium tiles, with AWS `elevation-tiles-prod` as the fallback ([D23](#d23)).
   MapLibre and our own planning sampler use the same source.
-- Satellite: EOX Sentinel-2 cloudless (`s2cloudless_3857`). CORS was verified to work, which is
-  required because the canvas is read back for export.
+- Satellite: Esri World Imagery (`server.arcgisonline.com/.../tile/{z}/{y}/{x}`), maxzoom 19 (sub-metre resolution worldwide).
+  CORS was verified to work (`Access-Control-Allow-Origin: *`), which is required because the canvas is read back for export ([D22](#d22)).
+  (Formerly EOX Sentinel-2 cloudless, replaced due to z14 blurriness).
 - Encoding: WebCodecs H.264 through Mediabunny (`CanvasSource` → MP4 `BufferTarget`, `fastStart: 'in-memory'`).
 - Fonts are bundled with `@fontsource/*` (Inter, Archivo, Oswald). Canvas text needs the fonts loaded
   before drawing, and there's no CDN dependency at export time.
@@ -246,16 +247,16 @@ Device exports such as `20260802_171348.gpx` or generic track names become
 - **Heart rate:** MA-3, from `<hr>` / `gpxtpx:hr` or any element whose local name is `hr` (Garmin `ns3:hr`).
 
 <a id="d22"></a>
-## D22. Satellite view: hillshade on top of the imagery
+## D22. Satellite view: sub-metre Esri World Imagery with hillshade
 
-- **Problem:** satellite terrain looked flat and blurry. EOX Sentinel-2 cloudless is 10 m/px (native
-  about z14, `maxzoom: 14`), while the chase camera renders at about z15–16, so imagery is upscaled 2–4×.
-  It also had no relief shading, unlike the outdoor style.
-- **What:** in satellite mode, a hillshade layer (exaggeration 0.35, black and white) is drawn over the
-  imagery, below roads and labels. The imagery gets `raster-contrast 0.15` and `raster-saturation 0.1`.
-- **Rejected / future:** sharper imagery needs a sub-metre source (Esri World Imagery, MapTiler,
-  Mapbox). Those need an API key or have terms that restrict this use, so it's a product decision.
-  Pulling the camera back (Distance slider) also reduces upscaling.
+- **Problem:** satellite terrain originally looked flat and blurry with EOX Sentinel-2 cloudless (10 m/px, native
+  maxzoom 14), because the chase camera renders at about z15–16, causing 2–4× pixel upscaling.
+- **What:** switched to Esri World Imagery (`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`),
+  configured with `maxzoom: 19`. Resolution is sub-metre (down to 0.3–1 m/px) with verified CORS (`Access-Control-Allow-Origin: *`)
+  so WebCodecs MP4 canvas export continues working without tainting.
+- A light hillshade layer (`hillshade-exaggeration: 0.28`) is drawn over the imagery to emphasize 3D ridges and terrain relief.
+- **Future options recorded:** if users need proprietary topographic styles or customized satellite layers, MapTiler
+  Cloud (via a "Bring Your Own Key" setting) and USGS NAIP (for US-only routes) can be added as selectable alternatives.
 
 <a id="d23"></a>
 ## D23. Terrain source: Mapterhorn, with the best zoom available per track

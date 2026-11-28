@@ -7,8 +7,7 @@ export interface Box { x: number; y: number; w: number; h: number }
 export interface Placed { kind: 'title' | 'stat' | 'profile' | 'attribution'; box: Box; stat?: StatType }
 
 export const ATTRIBUTION_BASE = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
-export const ATTRIBUTION_SAT =
-  'Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)';
+export const ATTRIBUTION_SAT = 'Imagery: © Esri, Maxar, Earthstar Geographics';
 
 /** Auto-arranges the layout into boxes, in fractions (0–1) of the frame. Same code draws preview and export (D10). */
 export function placeWidgets(layout: Layout, stats: StatType[]): Placed[] {

@@ -2,9 +2,10 @@ import maplibregl, { type Map, type RasterDEMSourceSpecification } from 'maplibr
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MAPTERHORN, providerById, type DemChoice } from '../dem/sources';
 
-// Free, key-less tile sources; EOX CORS verified so the canvas can be read back for export (D2).
+// Free, key-less tile sources; Esri World Imagery CORS verified so the canvas can be read back for export (D2, D22).
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const EOX = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
+export const SATELLITE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
 export type MapStyle = 'vector' | 'satellite';
 
@@ -48,14 +49,14 @@ export async function createMap(container: HTMLElement, o: MapOptions): Promise<
   const firstSymbol = layers.find(l => l.type === 'symbol')?.id;
 
   if (o.style === 'satellite') {
-    map.addSource('sat', { type: 'raster', tiles: [EOX], tileSize: 256, maxzoom: 14 });
+    // Esri World Imagery provides sub-meter resolution up to zoom 19 (D22).
+    map.addSource('sat', { type: 'raster', tiles: [SATELLITE_URL], tileSize: 256, maxzoom: 19 });
     const firstRoad = layers.find(l => /road|highway|tunnel|bridge|transportation|aeroway|rail/.test(l.id))?.id ?? firstSymbol;
-    // Sentinel-2 is 10 m/px (native ~z14) and the chase camera sits at ~z15–16, so imagery is upscaled
-    // and soft. Hillshade over it brings back the terrain shape, and a little contrast helps (D22).
+    // Overlay subtle hillshade over satellite to emphasize 3D ridges and terrain relief (D22).
     map.addLayer({ id: 'sat', type: 'raster', source: 'sat',
-      paint: { 'raster-fade-duration': 0, 'raster-contrast': 0.15, 'raster-saturation': 0.1 } }, firstRoad);
+      paint: { 'raster-fade-duration': 0, 'raster-contrast': 0.08, 'raster-saturation': 0.08 } }, firstRoad);
     map.addLayer({ id: 'hillshade', type: 'hillshade', source: 'dem-hs',
-      paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#000000',
+      paint: { 'hillshade-exaggeration': 0.28, 'hillshade-shadow-color': '#000000',
                'hillshade-highlight-color': '#FFFFFF', 'hillshade-accent-color': '#000000' } }, firstRoad);
     for (const l of layers) {
       if (l.type === 'fill' || l.type === 'fill-extrusion') map.setLayoutProperty(l.id, 'visibility', 'none');
