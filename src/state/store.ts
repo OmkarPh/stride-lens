@@ -20,7 +20,7 @@ export const Settings = z.object({
   pitchCinematic: z.number().min(35).max(75).default(50),
   pitchChase: z.number().min(35).max(75).default(62),
   exaggeration: z.union([z.literal('auto'), z.number().min(1).max(3)]),
-  style: z.enum(['vector', 'satellite']),
+  style: z.enum(['satellite', 'vector']).default('satellite'),
   plannedPaceSecPerKm: z.number().min(120).max(1200),
 });
 export type Settings = z.infer<typeof Settings>;
@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pitch: 50, distanceScale: 1.1,
   distanceCinematic: 1.1, distanceChase: 1.1,
   pitchCinematic: 50, pitchChase: 62,
-  exaggeration: 'auto', style: 'vector', plannedPaceSecPerKm: 360,
+  exaggeration: 'auto', style: 'satellite', plannedPaceSecPerKm: 360,
 };
 
 export const effectiveDistance = (s: Settings): number =>

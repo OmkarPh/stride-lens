@@ -216,7 +216,7 @@ caught this ([B14](BUGS.md#b14)).
   between Cinematic and Chase restores each mode's preferred framing.
 - Replanning is debounced by 120 ms and sequenced (`planSeq`), so stale worker results are dropped. The
   current frame keeps its fractional position when the frame count changes.
-- Defaults: 28 s, distance mode ("Steady"), pitch 50° (cinematic) / 62° (chase), distance 1.1×, exaggeration auto, outdoor style, 9:16.
+- Defaults: 28 s, distance mode ("Steady"), pitch 50° (cinematic) / 62° (chase), distance 1.1×, exaggeration auto, satellite style, 9:16.
 
 <a id="d18"></a>
 ## D18. Worker split

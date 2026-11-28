@@ -74,7 +74,7 @@ export function Sidebar() {
         </Field>
         <Field label="Map">
           <Segmented value={settings.style} onChange={v => setSettings({ style: v })}
-            options={[{ value: 'vector', label: 'Outdoor' }, { value: 'satellite', label: 'Satellite' }]} />
+            options={[{ value: 'satellite', label: 'Satellite' }, { value: 'vector', label: 'Outdoor' }]} />
         </Field>
         <Field label="Tilt" value={`${effectivePitch(settings)}°`}>
           <Slider min={35} max={75} step={1} value={effectivePitch(settings)}
