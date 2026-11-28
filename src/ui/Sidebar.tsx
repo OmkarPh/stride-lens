@@ -55,7 +55,7 @@ export function Sidebar() {
           <Segmented value={layout.aspect} onChange={v => setLayout({ aspect: v })}
             options={ASPECTS.map(a => ({ value: a, label: a }))} />
         </Field>
-        <Field label="Length" value={`${settings.durationS} s`}>
+        <Field label="Video duration" value={`${settings.durationS} s`}>
           <Slider min={10} max={90} step={1} value={settings.durationS} onChange={v => setSettings({ durationS: v })} />
         </Field>
         <Field label="Timing">
