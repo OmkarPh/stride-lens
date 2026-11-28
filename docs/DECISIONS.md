@@ -10,7 +10,7 @@ Index: [D1 Pure frames](#d1) · [D2 Stack](#d2) · [D3 Resampling](#d3) · [D4 E
 [D13 Auto exaggeration](#d13) · [D14 Display pace](#d14) · [D15 Stop detection](#d15) ·
 [D16 Line of sight](#d16) · [D17 State & prefs](#d17) · [D18 Worker split](#d18) · [D19 Samples & privacy](#d19) ·
 [D20 Activity names](#d20) · [D21 Stat definitions](#d21) · [D22 Satellite look](#d22) · [D23 Terrain source](#d23) · [D24 Sky & fog](#d24) ·
-[D25 Camera modes: Cinematic vs Chase](#d25)
+[D25 Camera modes: Cinematic vs Chase](#d25) · [D26 Strava-style overlay layout & auto elevation profile](#d26)
 
 ---
 
@@ -311,4 +311,24 @@ Device exports such as `20260802_171348.gpx` or generic track names become
      - Widened 2.2 s vertical altitude smoothing to eliminate ridge bounce.
 - **Pure function parity:** both modes compute deterministic `FrameState[]` arrays, maintaining exact frame parity
   between preview and export ([D1](#d1)).
+
+<a id="d26"></a>
+## D26. Strava-style overlay layout & auto elevation profile
+
+- **Top 3-card layout (Strava style):** by default, `stats` contains `['pace', 'elevation', 'distance']`.
+  When `stats.length <= 3`, the cards are placed at the top of the frame directly below the title
+  in a single horizontal row, leaving the central and lower 3D map uncluttered.
+- **Elevation profile auto-detection:** the elevation profile chart stays at the bottom. When loading a track,
+  if the elevation difference (`maxEle - minEle` or total climb) is $\ge 60\text{ m}$, the elevation profile
+  is enabled by default. On flatter routes ($< 60\text{ m}$), it is disabled by default.
+- **User override persistence:** if the user explicitly toggles the elevation profile or clicks the prompt,
+  `profileUserOverride: true` is set and persisted in `idb-keyval` (`flyover:prefs`). Subsequent GPX loads respect
+  the user's override.
+- **Catchy elevation tip:** if the user has overridden the profile to off on a route with $\ge 60\text{ m}$ climb,
+  an interactive badge appears at the bottom where the elevation graph would have been:
+  *"⛰️ Nice climb (+X m)! Add elevation graph? [Include] [✕]"*. Clicking Include re-enables the graph and updates
+  the override.
+- **Multi-row fallback:** if the user selects more than 3 stat cards (4–6), cards move to the bottom stacked
+  in two rows directly above the elevation profile (or right above attribution at the very bottom if profile is disabled).
+
 

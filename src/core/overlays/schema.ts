@@ -18,6 +18,7 @@ export const Layout = z.object({
   title: z.object({ show: z.boolean(), text: z.string().max(80) }),
   stats: z.array(z.enum(STAT_TYPES)).max(6),
   profile: z.boolean(),
+  profileUserOverride: z.boolean().optional(),
   cardOpacity: z.number().min(0).max(1),
 });
 export type Layout = z.infer<typeof Layout>;
@@ -29,7 +30,7 @@ export const DEFAULT_LAYOUT: Layout = {
   accent: '#FF5A1F',
   font: 'Archivo',
   title: { show: true, text: '' },
-  stats: ['pace', 'distance', 'elevation', 'elapsed', 'gain', 'grade'],
+  stats: ['pace', 'elevation', 'distance'],
   profile: true,
   cardOpacity: 0.42,
 };

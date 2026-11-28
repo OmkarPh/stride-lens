@@ -27,10 +27,28 @@ export function Stage() {
   const track = useStore(s => s.track);
   const timeline = useStore(s => s.timeline);
   const layout = useStore(s => s.layout);
+  const setLayout = useStore(s => s.setLayout);
   const style = useStore(s => s.settings.style);
   const settings = useStore(s => s.settings);
   const exporting = useStore(s => s.exporting);
   const exaggeration = effectiveExaggeration(settings, track);
+  const [tipDismissed, setTipDismissed] = useState(false);
+
+  useEffect(() => {
+    setTipDismissed(false);
+  }, [track]);
+
+  const nPts = track?.ele.length ?? 0;
+  let eleMin = Infinity, eleMax = -Infinity;
+  if (track) {
+    for (let i = 0; i < nPts; i++) {
+      if (track.ele[i] < eleMin) eleMin = track.ele[i];
+      if (track.ele[i] > eleMax) eleMax = track.ele[i];
+    }
+  }
+  const totalGain = track?.gain[nPts - 1] ?? 0;
+  const eleDiff = nPts > 0 ? Math.max(eleMax - eleMin, totalGain) : 0;
+  const showElevationTip = status === 'ready' && track && eleDiff >= 60 && !layout.profile && !tipDismissed && layout.stats.length <= 3;
 
   const outPx = OUTPUT_SIZES[layout.aspect];
   const out = { w: outPx.w * MAP_CSS_SCALE, h: outPx.h * MAP_CSS_SCALE };   // map size in CSS px (D7)
@@ -139,6 +157,30 @@ export function Stage() {
         />
         {fps > 0 && <div className="fps">{fps} fps</div>}
         {status === 'loading' && <div className="busy"><span className="spinner" />{useStore.getState().message}</div>}
+        {showElevationTip && (
+          <div className="profile-tip" role="status">
+            <div className="profile-tip-text">
+              <span className="profile-tip-icon">⛰️</span>
+              <span>Nice climb (+{Math.round(eleDiff)} m)! Add elevation graph?</span>
+            </div>
+            <div className="profile-tip-actions">
+              <button
+                className="btn sm primary"
+                onClick={() => setLayout({ profile: true, profileUserOverride: true })}
+              >
+                Include
+              </button>
+              <button
+                className="btn sm ghost"
+                title="Dismiss"
+                aria-label="Dismiss elevation tip"
+                onClick={() => setTipDismissed(true)}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
         {empty && <EmptyState />}
       </div>
     </div>

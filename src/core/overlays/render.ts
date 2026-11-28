@@ -24,47 +24,106 @@ export function placeWidgets(layout: Layout, stats: StatType[]): Placed[] {
   const attrH = portrait ? 0.022 * (9 / 16) / ar * (ar < 0.6 ? 1 : 0.9) : 0.032;
   const cols = portrait ? 3 : 4;
 
-  let y = 1 - m * (portrait ? ar : 1) * 0.6 - attrH;
-  out.push({ kind: 'attribution', box: { x: m, y, w: 1 - 2 * m, h: attrH } });
-  y -= gap * 0.6;
+  const th = portrait ? 0.05 * (9 / 16) / ar * (ar < 0.6 ? 0.9 : 1) : 0.075;
+  const titleY = m * (portrait ? ar : 1) + 0.01;
 
-  if (portrait) {
-    if (layout.profile) { y -= profH; out.push({ kind: 'profile', box: { x: m, y, w: 1 - 2 * m, h: profH } }); y -= gap; }
-    const rows: StatType[][] = [];
-    for (let i = 0; i < stats.length; i += cols) rows.push(stats.slice(i, i + cols));
-    for (let r = rows.length - 1; r >= 0; r--) {
-      y -= cardH;
-      const row = rows[r];
-      const w = (1 - 2 * m - hGap * (cols - 1)) / cols;
-      row.forEach((s, i) => out.push({ kind: 'stat', stat: s, box: { x: m + i * (w + hGap), y, w, h: cardH } }));
-      y -= gap;
-    }
-  } else {
-    // landscape / square-ish: stats in a row (max 4 per row), profile to the right in landscape
-    const wide = ar > 1.2;
-    const rowW = wide && layout.profile ? 0.6 : 1 - 2 * m;
-    const rows: StatType[][] = [];
-    for (let i = 0; i < stats.length; i += cols) rows.push(stats.slice(i, i + cols));
-    const top = y;
-    for (let r = rows.length - 1; r >= 0; r--) {
-      y -= cardH;
-      const w = (rowW - hGap * (cols - 1)) / cols;
-      rows[r].forEach((s, i) => out.push({ kind: 'stat', stat: s, box: { x: m + i * (w + hGap), y, w, h: cardH } }));
-      y -= gap;
-    }
-    if (layout.profile) {
-      if (wide) {
-        const h = Math.max(cardH, top - y - gap);
-        out.push({ kind: 'profile', box: { x: m + rowW + hGap, y: top - h, w: 1 - 2 * m - rowW - hGap, h } });
-      } else {
+  if (portrait || ar <= 1.05) {
+    // Portrait (9:16, 4:5) and square (1:1)
+    if (stats.length <= 3) {
+      // Top 3 (or fewer) cards: title at top, cards directly below title in a single horizontal row (Strava style)
+      if (layout.title.show) {
+        out.push({ kind: 'title', box: { x: m, y: titleY, w: 1 - 2 * m, h: th } });
+      }
+      const topCardsY = layout.title.show ? titleY + th + gap * 1.1 : titleY;
+      if (stats.length > 0) {
+        const k = stats.length;
+        const w = (1 - 2 * m - hGap * (k - 1)) / k;
+        stats.forEach((s, i) => out.push({ kind: 'stat', stat: s, box: { x: m + i * (w + hGap), y: topCardsY, w, h: cardH } }));
+      }
+
+      // Elevation profile and attribution at the bottom
+      let yBottom = 1 - m * (portrait ? ar : 1) * 0.6 - attrH;
+      out.push({ kind: 'attribution', box: { x: m, y: yBottom, w: 1 - 2 * m, h: attrH } });
+      yBottom -= gap * 0.6;
+      if (layout.profile) {
+        yBottom -= profH;
+        out.push({ kind: 'profile', box: { x: m, y: yBottom, w: 1 - 2 * m, h: profH } });
+      }
+    } else {
+      // More than 3 cards: multiple rows at the bottom (above elevation graph if active, or taking its place)
+      let y = 1 - m * (portrait ? ar : 1) * 0.6 - attrH;
+      out.push({ kind: 'attribution', box: { x: m, y, w: 1 - 2 * m, h: attrH } });
+      y -= gap * 0.6;
+      if (layout.profile) {
         y -= profH;
         out.push({ kind: 'profile', box: { x: m, y, w: 1 - 2 * m, h: profH } });
+        y -= gap;
+      }
+      const rows: StatType[][] = [];
+      for (let i = 0; i < stats.length; i += cols) rows.push(stats.slice(i, i + cols));
+      for (let r = rows.length - 1; r >= 0; r--) {
+        y -= cardH;
+        const row = rows[r];
+        const w = (1 - 2 * m - hGap * (cols - 1)) / cols;
+        row.forEach((s, i) => out.push({ kind: 'stat', stat: s, box: { x: m + i * (w + hGap), y, w, h: cardH } }));
+        y -= gap;
+      }
+      if (layout.title.show) {
+        out.push({ kind: 'title', box: { x: m, y: titleY, w: 1 - 2 * m, h: th } });
       }
     }
-  }
-  if (layout.title.show) {
-    const th = portrait ? 0.05 * (9 / 16) / ar * (ar < 0.6 ? 0.9 : 1) : 0.075;
-    out.push({ kind: 'title', box: { x: m, y: m * (portrait ? ar : 1) + 0.01, w: 1 - 2 * m, h: th } });
+  } else {
+    // Landscape (16:9)
+    const wide = ar > 1.2;
+    if (stats.length <= 3) {
+      if (layout.title.show) {
+        out.push({ kind: 'title', box: { x: m, y: titleY, w: 1 - 2 * m, h: th } });
+      }
+      const rowW = wide && layout.profile ? 0.6 : 1 - 2 * m;
+      const topCardsY = layout.title.show ? titleY + th + gap * 1.1 : titleY;
+      const k = stats.length;
+      const w = (rowW - hGap * (k - 1)) / k;
+      stats.forEach((s, i) => out.push({ kind: 'stat', stat: s, box: { x: m + i * (w + hGap), y: topCardsY, w, h: cardH } }));
+
+      let yBottom = 1 - m * 0.6 - attrH;
+      out.push({ kind: 'attribution', box: { x: m, y: yBottom, w: 1 - 2 * m, h: attrH } });
+      yBottom -= gap * 0.6;
+      if (layout.profile) {
+        if (wide) {
+          const profW = 1 - 2 * m - rowW - hGap;
+          out.push({ kind: 'profile', box: { x: m + rowW + hGap, y: yBottom - profH * 1.1, w: profW, h: profH * 1.1 } });
+        } else {
+          yBottom -= profH;
+          out.push({ kind: 'profile', box: { x: m, y: yBottom, w: 1 - 2 * m, h: profH } });
+        }
+      }
+    } else {
+      let y = 1 - m * 0.6 - attrH;
+      out.push({ kind: 'attribution', box: { x: m, y, w: 1 - 2 * m, h: attrH } });
+      y -= gap * 0.6;
+      const rowW = wide && layout.profile ? 0.6 : 1 - 2 * m;
+      const rows: StatType[][] = [];
+      for (let i = 0; i < stats.length; i += cols) rows.push(stats.slice(i, i + cols));
+      const top = y;
+      for (let r = rows.length - 1; r >= 0; r--) {
+        y -= cardH;
+        const w = (rowW - hGap * (cols - 1)) / cols;
+        rows[r].forEach((s, i) => out.push({ kind: 'stat', stat: s, box: { x: m + i * (w + hGap), y, w, h: cardH } }));
+        y -= gap;
+      }
+      if (layout.profile) {
+        if (wide) {
+          const h = Math.max(cardH, top - y - gap);
+          out.push({ kind: 'profile', box: { x: m + rowW + hGap, y: top - h, w: 1 - 2 * m - rowW - hGap, h } });
+        } else {
+          y -= profH;
+          out.push({ kind: 'profile', box: { x: m, y, w: 1 - 2 * m, h: profH } });
+        }
+      }
+      if (layout.title.show) {
+        out.push({ kind: 'title', box: { x: m, y: titleY, w: 1 - 2 * m, h: th } });
+      }
+    }
   }
   return out;
 }

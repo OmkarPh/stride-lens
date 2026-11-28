@@ -93,7 +93,10 @@ export const useStore = create<State>((set, get) => ({
   },
   setLayout: p => {
     const prevAspect = get().layout.aspect;
-    set({ layout: { ...get().layout, ...p } });
+    const patch = p.profile !== undefined && p.profileUserOverride === undefined
+      ? { ...p, profileUserOverride: true }
+      : p;
+    set({ layout: { ...get().layout, ...patch } });
     persist();
     if (p.aspect && p.aspect !== prevAspect) schedulePlan();
   },
@@ -108,10 +111,25 @@ export const useStore = create<State>((set, get) => ({
       const raw = parseGpx(name, text);
       set({ message: 'Fetching terrain and processing…' });
       const res = await trackWorker().load(toRawArrays(raw), get().settings.plannedPaceSecPerKm);
+      const n = res.track.ele.length;
+      let eleMin = Infinity, eleMax = -Infinity;
+      for (let i = 0; i < n; i++) {
+        if (res.track.ele[i] < eleMin) eleMin = res.track.ele[i];
+        if (res.track.ele[i] > eleMax) eleMax = res.track.ele[i];
+      }
+      const totalGain = res.track.gain[n - 1] ?? 0;
+      const eleDiff = n > 0 ? Math.max(eleMax - eleMin, totalGain) : 0;
+      const hasDecentClimb = eleDiff >= 60;
+      const curLayout = get().layout;
+      const nextLayout = curLayout.profileUserOverride !== undefined
+        ? curLayout
+        : { ...curLayout, profile: hasDecentClimb };
+
       set({
         track: res.track,
         loadInfo: { ms: res.ms, demZoom: res.demZoom, demTiles: res.demTiles, points: raw.coords.length, dem: res.dem },
         frame: 0,
+        layout: nextLayout,
       });
       await get().replan();
       set({ status: 'ready', message: null });
@@ -152,6 +170,10 @@ function persist() {
     const { settings, layout } = useStore.getState();
     idbSet('flyover:prefs', { settings, layout }).catch(() => {});
   }, 300);
+}
+
+if (typeof window !== 'undefined') {
+  (window as any).__store = useStore;
 }
 
 /** Restore saved settings and layout; invalid or old shapes fall back to defaults (D17). */

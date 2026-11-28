@@ -17,6 +17,8 @@ export function Sidebar() {
   const n = track?.dist.length ?? 0;
   let lo = Infinity, hi = -Infinity;
   if (track) for (let i = 0; i < n; i++) { lo = Math.min(lo, track.ele[i]); hi = Math.max(hi, track.ele[i]); }
+  const totalGain = track?.gain[n - 1] ?? 0;
+  const eleDiff = track ? Math.max(hi - lo, totalGain) : 0;
 
   const toggleStat = (s: StatType) => {
     const has = layout.stats.includes(s);
@@ -113,7 +115,10 @@ export function Sidebar() {
             })}
           </div>
         </Field>
-        <Toggle label="Elevation profile" checked={layout.profile} onChange={v => setLayout({ profile: v })} />
+        <Toggle label="Elevation profile" checked={layout.profile} onChange={v => setLayout({ profile: v, profileUserOverride: true })} />
+        {eleDiff >= 60 && !layout.profile && (
+          <div className="meta" style={{ marginTop: -8 }}>⛰️ +{Math.round(eleDiff)} m climb available</div>
+        )}
         <Field label="Units">
           <Segmented value={layout.units} onChange={v => setLayout({ units: v })}
             options={[{ value: 'metric', label: 'Metric' }, { value: 'imperial', label: 'Imperial' }]} />

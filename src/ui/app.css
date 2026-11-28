@@ -69,6 +69,57 @@ select.btn option { background: var(--panel); color: var(--fg); }
   animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* profile tip in stage */
+.profile-tip {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: calc(4% + 14px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(14, 18, 24, 0.92);
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  z-index: 10;
+  animation: tipFadeIn 0.25s ease-out;
+}
+@keyframes tipFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.profile-tip-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.25;
+}
+.profile-tip-text span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-tip-icon { font-size: 14px; flex-shrink: 0; }
+.profile-tip-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.profile-tip-actions .btn.sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
 /* empty state */
 .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
 .empty-card { width: min(420px, 100%); text-align: center; padding: 24px 20px; border-radius: 16px;
