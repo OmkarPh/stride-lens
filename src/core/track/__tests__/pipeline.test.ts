@@ -58,13 +58,18 @@ describe('track pipeline', () => {
 });
 
 describe('timeline', () => {
-  it('produces the requested number of frames with monotonic progress', () => {
+  it('produces the requested number of frames with monotonic progress in cinematic and chase modes', () => {
     const tr = buildTrack(line(601, 3), opts);
-    const tl = buildTimeline(tr, { durationS: 20, fps: 30, mode: 'distance', pitch: 62, distanceScale: 1, aspect: 9 / 16, exaggeration: 1.3 }, null);
-    expect(tl.frames).toHaveLength(600);
-    for (let i = 1; i < tl.frames.length; i++) expect(tl.frames[i].progress).toBeGreaterThanOrEqual(tl.frames[i - 1].progress - 1e-9);
-    expect(tl.frames.at(-1)!.progress).toBeCloseTo(1, 5);
-    for (const f of tl.frames) expect(f.camera.alt).toBeGreaterThan(f.camera.tAlt);
+    const tlCinematic = buildTimeline(tr, { durationS: 20, fps: 30, mode: 'distance', cameraMode: 'cinematic', pitch: 62, distanceScale: 1, aspect: 9 / 16, exaggeration: 1.3 }, null);
+    expect(tlCinematic.frames).toHaveLength(600);
+    for (let i = 1; i < tlCinematic.frames.length; i++) expect(tlCinematic.frames[i].progress).toBeGreaterThanOrEqual(tlCinematic.frames[i - 1].progress - 1e-9);
+    expect(tlCinematic.frames.at(-1)!.progress).toBeCloseTo(1, 5);
+    for (const f of tlCinematic.frames) expect(f.camera.alt).toBeGreaterThan(f.camera.tAlt);
+
+    const tlChase = buildTimeline(tr, { durationS: 20, fps: 30, mode: 'distance', cameraMode: 'chase', pitch: 62, distanceScale: 1, aspect: 9 / 16, exaggeration: 1.3 }, null);
+    expect(tlChase.frames).toHaveLength(600);
+    // Cinematic camera sits at a wider distance / higher altitude than Chase mode
+    expect(tlCinematic.frames[300].camera.alt).toBeGreaterThan(tlChase.frames[300].camera.alt);
   });
 });
 

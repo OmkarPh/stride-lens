@@ -12,7 +12,8 @@ import type { MapStyle } from '../core/map/createMap';
 export const Settings = z.object({
   durationS: z.number().min(10).max(90),
   mode: z.enum(['distance', 'time']),
-  pitch: z.number().min(45).max(75),
+  cameraMode: z.enum(['cinematic', 'chase']).default('cinematic'),
+  pitch: z.number().min(35).max(75),
   distanceScale: z.number().min(0.5).max(2),
   exaggeration: z.union([z.literal('auto'), z.number().min(1).max(3)]),
   style: z.enum(['vector', 'satellite']),
@@ -21,7 +22,7 @@ export const Settings = z.object({
 export type Settings = z.infer<typeof Settings>;
 
 export const DEFAULT_SETTINGS: Settings = {
-  durationS: 25, mode: 'distance', pitch: 62, distanceScale: 1, exaggeration: 'auto',
+  durationS: 25, mode: 'distance', cameraMode: 'cinematic', pitch: 62, distanceScale: 1, exaggeration: 'auto',
   style: 'vector', plannedPaceSecPerKm: 360,
 };
 
@@ -111,8 +112,8 @@ export const useStore = create<State>((set, get) => ({
     if (!track) return;
     const seq = ++planSeq;
     const ps: PlanSettings = {
-      durationS: settings.durationS, fps: FPS, mode: settings.mode, pitch: settings.pitch,
-      distanceScale: settings.distanceScale, aspect: aspectRatio(layout.aspect),
+      durationS: settings.durationS, fps: FPS, mode: settings.mode, cameraMode: settings.cameraMode,
+      pitch: settings.pitch, distanceScale: settings.distanceScale, aspect: aspectRatio(layout.aspect),
       exaggeration: effectiveExaggeration(settings, track),
     };
     const timeline = await trackWorker().plan(ps);

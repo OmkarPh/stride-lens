@@ -9,7 +9,8 @@ Index: [D1 Pure frames](#d1) · [D2 Stack](#d2) · [D3 Resampling](#d3) · [D4 E
 [D9 Export loop](#d9) · [D10 Canvas overlays](#d10) · [D11 Dot as layer](#d11) · [D12 Intro/outro](#d12) ·
 [D13 Auto exaggeration](#d13) · [D14 Display pace](#d14) · [D15 Stop detection](#d15) ·
 [D16 Line of sight](#d16) · [D17 State & prefs](#d17) · [D18 Worker split](#d18) · [D19 Samples & privacy](#d19) ·
-[D20 Activity names](#d20) · [D21 Stat definitions](#d21) · [D22 Satellite look](#d22) · [D23 Terrain source](#d23) · [D24 Sky & fog](#d24)
+[D20 Activity names](#d20) · [D21 Stat definitions](#d21) · [D22 Satellite look](#d22) · [D23 Terrain source](#d23) · [D24 Sky & fog](#d24) ·
+[D25 Camera modes: Cinematic vs Chase](#d25)
 
 ---
 
@@ -288,4 +289,21 @@ Device exports such as `20260802_171348.gpx` or generic track names become
 - **What:** `fog-ground-blend: 1` (fog only right at the horizon) and `horizon-fog-blend: 0.1`. The sky gradient
   stays, so the horizon is still soft and doesn't show a hard edge.
 - **Trade-off:** distant terrain is a little less "atmospheric", but the route and terrain read much more clearly.
+
+<a id="d25"></a>
+## D25. Camera modes: Cinematic (default) vs Chase
+
+- **Problem:** the original camera (now called **Chase mode**, [D6](#d6)) sits close to the ground (~0.25·D)
+  and turns dynamically to follow the trail heading. On fast-paced 25 s video exports of 10–25 km routes,
+  the rapid ground movement and repeated yawing on switchbacks caused disorienting motion sickness and obscured
+  the broader mountain and valley terrain (demonstrated on the Karjat video).
+- **What:** introduced two selectable camera modes in the Sidebar:
+  1. **Cinematic (new default):** higher, wider scenic perspective (~0.65·diag, pitch ~45°–50°). The camera target
+     drifts slowly across a heavily smoothed spline biased 65% toward the route centroid, while the camera
+     heading performs a gentle, steady panoramic sweep (~25° total over the entire video). The runner dot and
+     route line travel independently across the landscape in front of the camera, giving the viewer full visual
+     clarity over mountains, valleys, and terrain contours (matching Strava / FATMAP aesthetics).
+  2. **Chase:** the original 3rd-person follow camera, tightly locked behind the runner for close trail immersion.
+- **Pure function parity:** both modes compute deterministic `FrameState[]` arrays, maintaining exact frame parity
+  between preview and export ([D1](#d1)).
 

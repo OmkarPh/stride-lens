@@ -11,6 +11,7 @@ export interface PlanSettings {
   durationS: number;          // total video length, 10–90
   fps: number;
   mode: 'distance' | 'time';
+  cameraMode?: 'cinematic' | 'chase'; // 'cinematic' (default, wider scenic glide) or 'chase' (tight 3rd-person)
   pitch: number;              // MapLibre pitch in degrees (0 = top-down), 45–75
   distanceScale: number;      // user multiplier on camera distance
   aspect: number;             // output width / height
@@ -100,45 +101,102 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     return [at(sx, Math.min(fi, m - 1)), at(sy, Math.min(fi, m - 1))];
   };
 
-  // --- route size → camera distance
+  // --- route size → camera distance & mode selection (D25)
+  const isCinematic = s.cameraMode !== 'chase';
   const [bx0, by0] = proj.toXY(track.bbox[0], track.bbox[1]);
   const [bx1, by1] = proj.toXY(track.bbox[2], track.bbox[3]);
   const diag = Math.hypot(bx1 - bx0, by1 - by0);
-  const D = clamp(diag * 0.25, 1200, 4000) * s.distanceScale;
-  const pitch = s.pitch * Math.PI / 180;
+  const cx0 = (bx0 + bx1) / 2, cy0 = (by0 + by1) / 2;
+
+  // Cinematic mode sits at a wider, majestic vantage (~0.65*diag) with slightly gentler pitch,
+  // framing the mountains/valleys while the dot traverses the terrain. Chase mode sits at ~0.25*diag.
+  const D = isCinematic
+    ? clamp(diag * 0.65, 2500, 8500) * s.distanceScale
+    : clamp(diag * 0.25, 1200, 4000) * s.distanceScale;
+  const pitch = (isCinematic ? clamp(s.pitch * 0.82, 38, 54) : s.pitch) * Math.PI / 180;
 
   // --- main section
   const idx = sampleIndices(track, s, mainFrames);
   const dotXY: [number, number][] = [];
-  const heading = new Float64Array(mainFrames);
   const dAt = new Float64Array(mainFrames);
   for (let k = 0; k < mainFrames; k++) {
-    const d = at(track.dist, idx[k]);
-    dAt[k] = d;
+    dAt[k] = at(track.dist, idx[k]);
     dotXY.push(proj.toXY(at(track.lon, idx[k]), at(track.lat, idx[k])));
-    let a = pathAt(d), b = pathAt(d + 400);
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 50) { b = a; a = pathAt(d - 400); }
-    heading[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);    // radians, 0 = north, clockwise
   }
-  const alpha = 1 - Math.exp(-1 / (fps * 0.9));
-  const hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alpha), alpha);
 
+  let hS: Float64Array;
   const tgt: { x: number; y: number; alt: number }[] = [];
   const cam: { x: number; y: number }[] = [];
+
+  if (isCinematic) {
+    // --- Cinematic Mode (D25):
+    // 1. Target drifts smoothly across the route area (biased towards centroid)
+    // 2. Heading is a slow, steady panoramic sweep rather than turning on switchbacks
+    const startPt = dotXY[0], endPt = dotXY[mainFrames - 1];
+    const dSE = Math.hypot(endPt[0] - startPt[0], endPt[1] - startPt[1]);
+    const isLoop = dSE < diag * 0.35;
+
+    const baseHeading = isLoop
+      ? Math.atan2(bx1 - bx0, by1 - by0) + Math.PI / 4
+      : Math.atan2(endPt[0] - startPt[0], endPt[1] - startPt[1]);
+
+    const sweepSpan = 25 * Math.PI / 180;
+    hS = new Float64Array(mainFrames);
+    for (let k = 0; k < mainFrames; k++) {
+      const u = mainFrames > 1 ? k / (mainFrames - 1) : 0;
+      hS[k] = baseHeading - sweepSpan / 2 + sweepSpan * u;
+    }
+
+    const rawTx = new Float64Array(mainFrames);
+    const rawTy = new Float64Array(mainFrames);
+    for (let k = 0; k < mainFrames; k++) {
+      rawTx[k] = dotXY[k][0] * 0.35 + cx0 * 0.65;
+      rawTy[k] = dotXY[k][1] * 0.35 + cy0 * 0.65;
+    }
+    const wTarget = Math.max(2, Math.round(fps * 3.5));
+    const smTx = movingAverage(movingAverage(rawTx, wTarget), wTarget);
+    const smTy = movingAverage(movingAverage(rawTy, wTarget), wTarget);
+
+    for (let k = 0; k < mainFrames; k++) {
+      const x = smTx[k], y = smTy[k];
+      const [tl, tt] = proj.toLonLat(x, y);
+      const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
+      tgt.push({ x, y, alt: tAlt });
+      const back = D * Math.sin(pitch);
+      const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
+      cam.push({ x: cx, y: cy });
+    }
+  } else {
+    // --- Chase Mode (D6):
+    const heading = new Float64Array(mainFrames);
+    for (let k = 0; k < mainFrames; k++) {
+      const d = dAt[k];
+      let a = pathAt(d), b = pathAt(d + 400);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 50) { b = a; a = pathAt(d - 400); }
+      heading[k] = Math.atan2(b[0] - a[0], b[1] - a[1]);    // radians, 0 = north, clockwise
+    }
+    const alpha = 1 - Math.exp(-1 / (fps * 0.9));
+    hS = zeroPhaseExp(zeroPhaseExp(unwrap(heading), alpha), alpha);
+
+    for (let k = 0; k < mainFrames; k++) {
+      const ahead = pathAt(dAt[k] + 150);
+      const x = dotXY[k][0] * 0.7 + ahead[0] * 0.3, y = dotXY[k][1] * 0.7 + ahead[1] * 0.3;
+      const [tl, tt] = proj.toLonLat(x, y);
+      const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
+      tgt.push({ x, y, alt: tAlt });
+      const back = D * Math.sin(pitch);
+      const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
+      cam.push({ x: cx, y: cy });
+    }
+  }
+
   const altNeed = new Float64Array(mainFrames);
   for (let k = 0; k < mainFrames; k++) {
-    const ahead = pathAt(dAt[k] + 150);
-    const x = dotXY[k][0] * 0.7 + ahead[0] * 0.3, y = dotXY[k][1] * 0.7 + ahead[1] * 0.3;
-    const [tl, tt] = proj.toLonLat(x, y);
-    const tAlt = ground(tl, tt, trackEleAtDist(dAt[k]));
-    tgt.push({ x, y, alt: tAlt });
-    const back = D * Math.sin(pitch);
-    const cx = x - Math.sin(hS[k]) * back, cy = y - Math.cos(hS[k]) * back;
-    cam.push({ x: cx, y: cy });
+    const cx = cam[k].x, cy = cam[k].y;
+    const tAlt = tgt[k].alt;
     const [cl, ct] = proj.toLonLat(cx, cy);
     const camGround = ground(cl, ct, tAlt / ex);
-    // Line of sight: the dot and the route just ahead must not be hidden behind terrain
-    // (typically on descents, where the slope behind the runner rises toward the camera). D16, B15
+    // Line of sight: the dot and the route just ahead must not be hidden behind terrain (D16)
     let los = 0;
     for (const dAhead of LOS_TUNING.aheads) {
       const fi = fractionalIndex(track.dist, Math.min(L, dAt[k] + dAhead));
@@ -164,7 +222,6 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   for (let k = 0; k < mainFrames; k++) alt[k] = base[k] + extraS[k];
 
   // --- overview camera for intro/outro (D12)
-  const cx0 = (bx0 + bx1) / 2, cy0 = (by0 + by1) / 2;
   const [cLon, cLat] = proj.toLonLat(cx0, cy0);
   let gSum = 0; for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 200))) gSum += track.ele[i];
   const overviewTargetAlt = ground(cLon, cLat, gSum / Math.ceil(n / Math.max(1, Math.floor(n / 200))));
