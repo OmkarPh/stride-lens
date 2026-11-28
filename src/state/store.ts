@@ -41,6 +41,16 @@ export const effectivePitch = (s: Settings): number =>
 
 export interface LoadInfo { ms: number; demZoom: number; demTiles: number; points: number; dem: DemChoice }
 
+export type ThemeChoice = 'system' | 'dark' | 'light';
+
+export function applyTheme(t: ThemeChoice) {
+  if (typeof document === 'undefined') return;
+  const isDark = t === 'system'
+    ? (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : true)
+    : t === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+}
+
 interface State {
   status: 'empty' | 'loading' | 'ready' | 'error';
   message: string | null;
@@ -50,11 +60,13 @@ interface State {
   loadInfo: LoadInfo | null;
   settings: Settings;
   layout: Layout;
+  theme: ThemeChoice;
   frame: number;
   playing: boolean;
   exporting: boolean;
   setSettings: (p: Partial<Settings>) => void;
   setLayout: (p: Partial<Layout>) => void;
+  setTheme: (t: ThemeChoice) => void;
   setFrame: (f: number) => void;
   setPlaying: (p: boolean) => void;
   setExporting: (e: boolean) => void;
@@ -79,6 +91,7 @@ export const useStore = create<State>((set, get) => ({
   loadInfo: null,
   settings: DEFAULT_SETTINGS,
   layout: DEFAULT_LAYOUT,
+  theme: 'system',
   frame: 0,
   playing: false,
   exporting: false,
@@ -99,6 +112,11 @@ export const useStore = create<State>((set, get) => ({
     set({ layout: { ...get().layout, ...patch } });
     persist();
     if (p.aspect && p.aspect !== prevAspect) schedulePlan();
+  },
+  setTheme: t => {
+    set({ theme: t });
+    applyTheme(t);
+    persist();
   },
   setFrame: f => set({ frame: f }),
   setPlaying: p => set({ playing: p }),
@@ -167,13 +185,21 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 function persist() {
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    const { settings, layout } = useStore.getState();
-    idbSet('flyover:prefs', { settings, layout }).catch(() => {});
+    const { settings, layout, theme } = useStore.getState();
+    idbSet('flyover:prefs', { settings, layout, theme }).catch(() => {});
   }, 300);
 }
 
 if (typeof window !== 'undefined') {
   (window as any).__store = useStore;
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (useStore.getState().theme === 'system') {
+        applyTheme('system');
+      }
+    });
+  }
+  applyTheme('system');
 }
 
 /** Restore saved settings and layout; invalid or old shapes fall back to defaults (D17). */
@@ -183,10 +209,15 @@ export async function restorePrefs() {
     if (!saved) return;
     const s = Settings.safeParse(saved.settings);
     const l = Layout.safeParse(saved.layout);
+    const theme: ThemeChoice = (saved.theme === 'light' || saved.theme === 'dark' || saved.theme === 'system')
+      ? saved.theme
+      : 'system';
     useStore.setState({
       ...(s.success ? { settings: s.data } : {}),
       ...(l.success ? { layout: l.data } : {}),
+      theme,
     });
+    applyTheme(theme);
   } catch { /* storage unavailable: defaults */ }
 }
 

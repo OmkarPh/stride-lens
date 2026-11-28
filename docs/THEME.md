@@ -4,25 +4,25 @@ This document details the complete color palette, design tokens, HUD overlay sty
 
 ---
 
-## 1. Application UI Theme (Dark Mode)
+## 1. Application UI Themes (Dark & Light Mode)
 
-The web application runs on a focused, dark theme designed to minimize screen glare and keep visual emphasis on the 3D map viewport. Tokens are defined in [`src/ui/app.css`](../src/ui/app.css).
+The web application supports both dark and light modes, with automatic system detection (`prefers-color-scheme`) and an instant header toggle. Tokens are defined in [`src/ui/app.css`](../src/ui/app.css).
 
-| CSS Variable | Hex / Value | Role & Usage |
-|---|---|---|
-| `--bg` | `#0B0D11` | Primary app canvas & window backdrop |
-| `--bg-2` | `#12151B` | Top navigation bar background |
-| `--panel` | `#161A21` | Sidebar background & select dropdowns |
-| `--panel-2` | `#1D222B` | Elevated cards, segmented buttons, input containers |
-| `--line` | `#262C37` | Borders, dividers, subtle structural strokes |
-| `--fg` | `#EEF1F5` | Primary text and bright foreground icons |
-| `--muted` | `#8B95A5` | Secondary text, field labels, metadata pills |
-| `--accent` | `#FF5A1F` | Default brand orange, active states, action CTAs |
-| `--accent-ink` | `#FFFFFF` | Text color on primary accent buttons |
-| `--danger` | `#FF7A7A` | Error messages and destructive state warnings |
-| Stage Vignette | `radial-gradient(ellipse at 50% 30%, #161B24 0%, #0B0D11 70%)` | Radial ambient glow behind the preview viewport |
-| Preview Frame | `#0E1116` | Background of the virtual video stage viewport |
-| FPS Counter | `#9FF0B5` on `rgba(0,0,0,0.55)` | Terminal green telemetry readout |
+| CSS Variable | Dark Theme (`[data-theme="dark"]`) | Light Theme (`[data-theme="light"]`) | Role & Usage |
+|---|---|---|---|
+| `--bg` | `#0B0D11` | `#F8FAFC` | Primary app canvas & window backdrop |
+| `--bg-2` | `#12151B` | `#FFFFFF` | Top navigation bar background |
+| `--panel` | `#161A21` | `#FFFFFF` | Sidebar background & select dropdowns |
+| `--panel-2` | `#1D222B` | `#F1F5F9` | Elevated cards, segmented buttons, input containers |
+| `--line` | `#262C37` | `#E2E8F0` | Borders, dividers, subtle structural strokes |
+| `--fg` | `#EEF1F5` | `#0F172A` | Primary text and bright foreground icons |
+| `--muted` | `#8B95A5` | `#64748B` | Secondary text, field labels, metadata pills |
+| `--accent` | `#FF5A1F` | `#FF5A1F` | Brand sports orange, active states, action CTAs |
+| `--accent-ink` | `#FFFFFF` | `#FFFFFF` | Text color on primary accent buttons |
+| `--danger` | `#FF7A7A` | `#EF4444` | Error messages and destructive state warnings |
+| Stage Vignette | `radial-gradient(ellipse ... #161B24 → #0B0D11)` | `radial-gradient(ellipse ... #E2E8F0 → #CBD5E1)` | Ambient glow behind the preview viewport |
+| Preview Frame | `#0E1116` | `#0E1116` | Background of the virtual video stage viewport |
+| FPS Counter | `#9FF0B5` on `rgba(0,0,0,0.55)` | `#9FF0B5` on `rgba(0,0,0,0.55)` | Terminal green telemetry readout |
 
 ---
 
@@ -94,6 +94,8 @@ Video cards and metrics are rendered onto an HTML5 2D canvas overlay in sync wit
 ## 6. App Icon & Brand Assets
 
 The brand icon features a pure alpine white backdrop with an active runner marker (`#FF5A1F` circle at cx=694, cy=512) and three speed/stride trail lines (`stroke-width: 60`, rounded caps) indicating velocity and flight.
+
+In the application header, the icon uses a subtle border (`1px solid var(--line)`) and micro-shadow (`0 1px 3px rgba(0,0,0,0.1)`) with rounded corners (`borderRadius: 6`). This ensures the white squircle maintains crisp definition and high contrast against both dark (`#12151B`) and light (`#FFFFFF`) header backgrounds.
 
 ### Asset Formats & Locations
 
