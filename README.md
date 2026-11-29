@@ -50,7 +50,7 @@ Click **Export** to render a Full HD MP4 video with a 3-second overview outro sh
 - [docs/THEME.md](docs/THEME.md): Color theme tokens, dark/light mode specs, and icon asset guide.
 - [docs/ROADMAP.md](docs/ROADMAP.md): Product roadmap, music/soundtrack presets, and Strava comparison.
 - [docs/BUGS.md](docs/BUGS.md): Bug post-mortems, root causes, and resolved fixes (`B1`–`B18`).
-- [`GPX Flyover — build plan.html`](<GPX Flyover — build plan.html>): The original product specification and interactive design plan.
+- [`StrideLens — build plan.html`](<StrideLens — build plan.html>): The original product specification and interactive design plan.
 
 ## Samples
 

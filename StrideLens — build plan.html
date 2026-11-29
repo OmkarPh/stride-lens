@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>GPX Flyover — build plan</title>
+<title>StrideLens — build plan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -198,7 +198,7 @@ footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule);
 
 <main>
 <header class="hero">
-  <h1>GPX Flyover<br>build plan</h1>
+  <h1>StrideLens<br>build plan</h1>
   <p class="lede">A free, personal app that takes a GPX file, shared from another app or picked from storage, and turns it into a Strava-style 3D flyover video with customisable live stats.</p>
   <svg viewBox="0 0 900 220" role="img" aria-label="Topographic contour lines with a route climbing across them">
     <g fill="none" stroke="var(--contour)" stroke-width="1.4">
@@ -1099,7 +1099,7 @@ if (isNative) {
 <p>Same plugin name, same TypeScript interface, so the web code does not care which platform it runs on. Native files live in <code>ios/App/App/</code> inside the Xcode project.</p>
 
 <h4>Info.plist: register GPX as a document type</h4>
-<p>Open <code>ios/App/App/Info.plist</code> in Xcode (right-click → Open As → Source Code) and add these keys inside the top-level <code>&lt;dict&gt;</code>. With them, any app sharing a <code>.gpx</code> file shows GPX Flyover in the share sheet’s app row, and tapping a GPX file in Files offers it.</p>
+<p>Open <code>ios/App/App/Info.plist</code> in Xcode (right-click → Open As → Source Code) and add these keys inside the top-level <code>&lt;dict&gt;</code>. With them, any app sharing a <code>.gpx</code> file shows StrideLens in the share sheet’s app row, and tapping a GPX file in Files offers it.</p>
 <script type="text/plain" class="code" data-cap="ios/App/App/Info.plist (additions)">
 <key>CFBundleDocumentTypes</key>
 <array>
@@ -1128,7 +1128,7 @@ if (isNative) {
 <key>LSSupportsOpeningDocumentsInPlace</key><false/>
 <!-- Shown in the permission prompt the first time a video is saved -->
 <key>NSPhotoLibraryAddUsageDescription</key>
-<string>GPX Flyover saves your exported flyover videos to Photos.</string>
+<string>StrideLens saves your exported flyover videos to Photos.</string>
 </script>
 <p>Do not register generic <code>public.xml</code> as a document type to catch oddly labelled files: your app would then appear for every XML file on the phone. Unusual source apps are better handled by the in-app picker, or by a Share Extension later.</p>
 
@@ -1178,7 +1178,7 @@ public class FlyoverNativePlugin: CAPPlugin, CAPBridgedPlugin {
     }
     PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
       guard status == .authorized || status == .limited else {
-        call.reject("Photos access is off. Turn it on in Settings → GPX Flyover → Photos."); return
+        call.reject("Photos access is off. Turn it on in Settings → StrideLens → Photos."); return
       }
       var localId: String?
       PHPhotoLibrary.shared().performChanges({
@@ -1314,7 +1314,7 @@ npm run dev        # open in desktop Chrome; drag a GPX onto the page
 <script type="text/plain" class="code">
 npm i @capacitor/core @capacitor/android @capacitor/filesystem @capacitor/share
 npm i -D @capacitor/cli
-npx cap init "GPX Flyover" com.omkar.flyover --web-dir dist
+npx cap init "StrideLens" com.omkar.flyover --web-dir dist
 npx cap add android
 npm run build && npx cap sync android
 npx cap run android          # builds, installs and launches on the connected phone
@@ -1357,7 +1357,7 @@ npx cap open ios             # opens ios/App in Xcode
   <li><h4>Android shell</h4>
     <p>Capacitor project, intent filters, FlyoverNative plugin, save to gallery, share, keep awake. <em>Done when</em> sharing a GPX from a file manager and from Strava opens the app with the track loaded, and the exported video appears in the gallery.</p></li>
   <li><h4>iOS shell</h4>
-    <p>First hour: confirm <code>isSecureContext</code>, WebGL 2 and <code>canEncodeVideo('avc')</code> inside the app’s WKWebView. Then Info.plist document types, the Swift plugin, save to Photos, share, keep awake. <em>Done when</em> sharing a GPX from the Files app and from another app’s share sheet opens GPX Flyover with the track loaded, including from a cold start, and the exported video appears in Photos.</p></li>
+    <p>First hour: confirm <code>isSecureContext</code>, WebGL 2 and <code>canEncodeVideo('avc')</code> inside the app’s WKWebView. Then Info.plist document types, the Swift plugin, save to Photos, share, keep awake. <em>Done when</em> sharing a GPX from the Files app and from another app’s share sheet opens StrideLens with the track loaded, including from a cold start, and the exported video appears in Photos.</p></li>
   <li><h4>On-device performance pass</h4>
     <p>Measure fps and export time on both phones: chrome://inspect’s performance panel for Android, Safari Web Inspector’s Timelines for iOS. Tune pitch, tile cache, preview pixel ratio, and watch iOS memory. <em>Done when</em> targets in the performance table are met on both, or consciously adjusted per platform.</p></li>
   <li><h4>Layout editor and presets</h4>
@@ -1647,7 +1647,7 @@ suspend fun routeFor(sessionId: String): List<ExerciseRoute.Location>? {
 <h4>Strava API application</h4>
 <ol>
   <li>Log in at strava.com, then open <a href="https://www.strava.com/settings/api">strava.com/settings/api</a>. If Strava asks for a subscription before letting you create an app, that is the 2026 requirement mentioned above; decide whether Strava sync is worth it to you.</li>
-  <li>Fill in the application form: name (for example “GPX Flyover (personal)”), category, website (your GitHub repo URL is fine), and <em>Authorization Callback Domain</em> set to your Worker host. Upload an icon if asked.</li>
+  <li>Fill in the application form: name (for example “StrideLens (personal)”), category, website (your GitHub repo URL is fine), and <em>Authorization Callback Domain</em> set to your Worker host. Upload an icon if asked.</li>
   <li>After creating it, note the <strong>Client ID</strong> (public) and <strong>Client Secret</strong> (private; goes only into the Worker). The page also shows your current rate limits and athlete capacity.</li>
   <li>Read the API Agreement and brand guidelines linked from <a href="https://developers.strava.com">developers.strava.com</a>.</li>
 </ol>
