@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/app-icon.png" width="100" height="100" alt="StrideLens Icon" style="border-radius: 22px; box-shadow: 0 4px 14px rgba(0,0,0,0.15);" />
+  <img src="public/app-icon-animated.svg" width="100" height="100" alt="StrideLens Icon" style="border-radius: 22px; box-shadow: 0 4px 14px rgba(0,0,0,0.15);" />
 </p>
 
 <h1 align="center">StrideLens</h1>
@@ -73,6 +73,19 @@ To verify the signature on the generated APK:
 ```
 
 > **Note on sideloading & Play Protect:** Signing with your own keystore makes the APK properly signed and updatable, but Android devices will still prompt friends once to allow **"Install unknown apps"** (e.g., from WhatsApp/Drive/Files) and Play Protect may ask to scan a new sideloaded app. For zero-prompt installs, upload an AAB (`cd android && ./gradlew bundleRelease`) to **Google Play Console → Internal testing** and share the opt-in link.
+
+### 3. Automated GitHub Release APKs (CI)
+
+Tagging a release (`v*`, e.g., `git tag v0.1.0 && git push origin v0.1.0`) or manually triggering **Release Android APK** in GitHub Actions builds, signs, and attaches the APK to a GitHub Release automatically via [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml).
+
+Add these 4 repository secrets in **GitHub → Settings → Secrets and variables → Actions** for signed release APKs (if omitted, CI falls back to an unsigned debug APK):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -i android/stridelens-release.keystore \| tr -d '\n'` |
+| `ANDROID_KEYSTORE_PASSWORD` | Your keystore password |
+| `ANDROID_KEY_ALIAS` | `stridelens` |
+| `ANDROID_KEY_PASSWORD` | Your key password |
 
 ## Using It
 

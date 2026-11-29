@@ -192,7 +192,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                   onClick={async () => {
                     try {
                       const res = await downloadVideoBlob(phase.blob, fileName);
-                      setActionStatus(res === 'shared' ? 'Opened share/save sheet' : 'Downloading MP4…');
+                      setActionStatus(res.message);
                     } catch (e) {
                       setActionStatus((e as Error).message || 'Download failed');
                     }
@@ -222,7 +222,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                   onClick={async () => {
                     try {
                       const res = await shareVideoBlob(phase.blob, fileName, layout.title.text || track.name);
-                      setActionStatus(res === 'shared' ? 'Shared video' : 'Share not supported here — downloaded MP4');
+                      setActionStatus(res.message);
                     } catch (e) {
                       if ((e as Error).name !== 'AbortError') {
                         setActionStatus((e as Error).message || 'Could not share video');

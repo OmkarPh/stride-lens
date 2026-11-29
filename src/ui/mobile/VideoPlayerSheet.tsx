@@ -118,7 +118,7 @@ export function VideoPlayerSheet({ video, onClose, onToast }: Props) {
                 onClick={async () => {
                   try {
                     const res = await downloadVideoBlob(blob, liveVideo.fileName);
-                    onToast?.(res === 'shared' ? 'Opened share/save sheet' : 'Downloading MP4…');
+                    onToast?.(res.message);
                   } catch (e) {
                     onToast?.((e as Error).message || 'Download failed');
                   }
@@ -139,7 +139,7 @@ export function VideoPlayerSheet({ video, onClose, onToast }: Props) {
                 onClick={async () => {
                   try {
                     const res = await shareVideoBlob(blob, liveVideo.fileName, liveVideo.activityName);
-                    onToast?.(res === 'shared' ? 'Shared video' : 'Share unavailable — downloaded MP4');
+                    onToast?.(res.message);
                   } catch (e) {
                     if ((e as Error).name !== 'AbortError') {
                       onToast?.((e as Error).message || 'Could not share video');

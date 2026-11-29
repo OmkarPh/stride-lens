@@ -1,8 +1,15 @@
 package com.stridelens.app;
 
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
@@ -15,6 +22,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends BridgeActivity {
@@ -41,6 +49,16 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public void sendBugReport(String toEmail, String subject, String body, String filename, String fileContent) {
                     runOnUiThread(() -> launchBugReportEmail(toEmail, subject, body, filename, fileContent));
+                }
+
+                @JavascriptInterface
+                public String saveVideoToDownloads(String fileName, String base64Data) {
+                    return writeVideoToDownloads(fileName, base64Data);
+                }
+
+                @JavascriptInterface
+                public String shareVideo(String fileName, String title, String base64Data) {
+                    return launchVideoShare(fileName, title, base64Data);
                 }
             }, "StrideLensNative");
         }
@@ -77,6 +95,66 @@ public class MainActivity extends BridgeActivity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(intent, "Send Diagnostic Report"));
         } catch (Exception ignored) {
+        }
+    }
+
+    private String writeVideoToDownloads(String fileName, String base64Data) {
+        try {
+            byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, "video/mp4");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/StrideLens");
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return "{\"ok\":false,\"error\":\"Could not create download entry\"}";
+                try (OutputStream os = resolver.openOutputStream(uri)) {
+                    if (os == null) return "{\"ok\":false,\"error\":\"Could not open output stream\"}";
+                    os.write(bytes);
+                }
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(uri, values, null, null);
+                return "{\"ok\":true,\"path\":\"Downloads/StrideLens/" + fileName.replace("\"", "") + "\"}";
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "StrideLens");
+                if (!dir.exists()) dir.mkdirs();
+                File outFile = new File(dir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                }
+                return "{\"ok\":true,\"path\":\"" + outFile.getAbsolutePath().replace("\"", "") + "\"}";
+            }
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}";
+        }
+    }
+
+    private String launchVideoShare(String fileName, String title, String base64Data) {
+        try {
+            byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+            File outFile = new File(getCacheDir(), fileName);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(bytes);
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", outFile);
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_SEND);
+                intent.setType("video/mp4");
+                intent.putExtra(Intent.EXTRA_STREAM, uri);
+                intent.putExtra(Intent.EXTRA_SUBJECT, title);
+                intent.putExtra(Intent.EXTRA_TEXT, title);
+                intent.setClipData(ClipData.newRawUri("", uri));
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(intent, "Share Flyover Video");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(chooser);
+            });
+            return "{\"ok\":true}";
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}";
         }
     }
 }
