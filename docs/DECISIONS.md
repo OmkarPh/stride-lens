@@ -336,5 +336,15 @@ Device exports such as `20260802_171348.gpx` or generic track names become
   total distance and total moving time (`totalDist / totalMoving`, or elapsed time if untimed/no stops), rather than the momentary rolling pace
   of the final stretch.
 
+<a id="d27"></a>
+## D27. Mobile Shell UX, Bottom Toasts & Clean Header
+
+- **4-tab bottom navigation (`<= 768px`):** Mobile viewports switch from the desktop sidebar layout to a 4-tab native shell (`Timeline`, `Flyover`, `Upload`, `Settings`) while sharing the same `<Stage />`, `<Transport />`, and `<ExportDialog />` components.
+- **Clean Timeline header:** Removed the redundant top-right `Accounts` pill from the Timeline header since `Settings` is already one tap away in the bottom navigation bar. Header uses symmetrical `12px` vertical/horizontal padding (plus `env(safe-area-inset-top)`) around the `38×38px` StrideLens icon and `24px` title.
+- **Bottom-anchored toasts:** Transient status notifications (e.g., *"Imported 21 runs"*, *"Cleared all runs"*) anchor at the bottom of the viewport (`bottom: calc(74px + env(safe-area-inset-bottom))`), just above the bottom navigation bar, so they never obscure the header or require top-of-screen reach.
+- **Confirmed debug clear:** `Settings → Clear All Runs` requires an explicit confirmation bottom sheet before wiping IndexedDB activities and GPS streams.
+- **Native Android tap feel:** Disabled WebView's default blue tap highlight (`-webkit-tap-highlight-color: transparent`) across `.m-shell`, added `touch-action: manipulation`, and applied smooth `scale(0.97)` / `scale(0.92)` active press transitions on buttons, tiles, and navbar items.
+
+
 
 

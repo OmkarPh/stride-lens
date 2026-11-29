@@ -10,7 +10,7 @@ export const ATTRIBUTION_BASE = '© OpenStreetMap · © OpenMapTiles';
 export const ATTRIBUTION_SAT = '© Esri, Maxar';
 
 /** Auto-arranges the layout into boxes, in fractions (0–1) of the frame. Same code draws preview and export (D10). */
-export function placeWidgets(layout: Layout, stats: StatType[]): Placed[] {
+export function placeWidgets(layout: Layout, stats: StatType[], extraTitleH = 0): Placed[] {
   const ar = aspectRatio(layout.aspect);
   const portrait = ar < 0.9;
   const out: Placed[] = [];
@@ -34,7 +34,7 @@ export function placeWidgets(layout: Layout, stats: StatType[]): Placed[] {
       if (layout.title.show) {
         out.push({ kind: 'title', box: { x: m, y: titleY, w: 1 - 2 * m, h: th } });
       }
-      const topCardsY = layout.title.show ? titleY + th + gap * 1.1 : titleY;
+      const topCardsY = layout.title.show ? titleY + th + extraTitleH + gap * 1.1 : titleY;
       if (stats.length > 0) {
         const k = stats.length;
         const w = (1 - 2 * m - hGap * (k - 1)) / k;
@@ -80,7 +80,7 @@ export function placeWidgets(layout: Layout, stats: StatType[]): Placed[] {
         out.push({ kind: 'title', box: { x: m, y: titleY, w: 1 - 2 * m, h: th } });
       }
       const rowW = wide && layout.profile ? 0.6 : 1 - 2 * m;
-      const topCardsY = layout.title.show ? titleY + th + gap * 1.1 : titleY;
+      const topCardsY = layout.title.show ? titleY + th + extraTitleH + gap * 1.1 : titleY;
       const k = stats.length;
       const w = (rowW - hGap * (k - 1)) / k;
       stats.forEach((s, i) => out.push({ kind: 'stat', stat: s, box: { x: m + i * (w + hGap), y: topCardsY, w, h: cardH } }));
@@ -160,6 +160,72 @@ function fitFont(ctx: CanvasRenderingContext2D, weight: number, size: number, fa
   return s;
 }
 
+function fitAndWrapTitle(
+  ctx: CanvasRenderingContext2D, family: string, maxS: number, wrapS: number,
+  text: string, maxW: number, maxLines = 3,
+): { size: number; lines: string[] } {
+  ctx.font = `700 ${maxS}px "${family}"`;
+  if (ctx.measureText(text).width <= maxW) return { size: maxS, lines: [text] };
+
+  const slightS = maxS * 0.9;
+  ctx.font = `700 ${slightS}px "${family}"`;
+  if (ctx.measureText(text).width <= maxW) return { size: slightS, lines: [text] };
+
+  const s = wrapS;
+  ctx.font = `700 ${s}px "${family}"`;
+  if (ctx.measureText(text).width <= maxW) return { size: s, lines: [text] };
+
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = '';
+  let truncated = false;
+
+  const pushWord = (word: string): boolean => {
+    const candidate = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxW) {
+      cur = candidate;
+      return true;
+    }
+    if (cur) {
+      if (lines.length + 1 >= maxLines) { truncated = true; return false; }
+      lines.push(cur);
+      cur = '';
+    }
+    if (ctx.measureText(word).width <= maxW) {
+      cur = word;
+      return true;
+    }
+    // Single word wider than maxW: break by character
+    for (const ch of word) {
+      const next = cur + ch;
+      if (ctx.measureText(next).width <= maxW) {
+        cur = next;
+      } else {
+        if (lines.length + 1 >= maxLines) { truncated = true; return false; }
+        lines.push(cur);
+        cur = ch;
+      }
+    }
+    return true;
+  };
+
+  for (let i = 0; i < words.length; i++) {
+    if (!pushWord(words[i])) break;
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+
+  if (truncated && lines.length > 0) {
+    const ellipsis = '...';
+    let last = lines[lines.length - 1].trimEnd();
+    while (last.length > 0 && ctx.measureText(last + ellipsis).width > maxW) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    lines[lines.length - 1] = last + ellipsis;
+  }
+
+  return { size: s, lines };
+}
+
 export interface ProfileCache { key: string; path: Path2D; fill: Path2D; minE: number; maxE: number }
 
 function profilePaths(track: Track, b: Box, cache: { current?: ProfileCache }): ProfileCache {
@@ -195,8 +261,24 @@ export function drawOverlays(
   ctx.clearRect(0, 0, W, H);
   const stats = layout.stats.filter(s => s !== 'heartRate' || track.hasHeartRate)
     .filter(s => s !== 'clock' || track.hasTime);
-  const placed = placeWidgets(layout, stats);
   const F = layout.font;
+  let titleWrap: { size: number; lines: string[]; thPx: number } | null = null;
+  let extraTitleH = 0;
+  if (layout.title.show) {
+    const ar = aspectRatio(layout.aspect);
+    const portrait = ar < 0.9;
+    const m = portrait ? 0.05 : 0.03;
+    const th = portrait ? 0.05 * (9 / 16) / ar * (ar < 0.6 ? 0.9 : 1) : 0.075;
+    const thPx = th * H;
+    const wPx = (1 - 2 * m) * W;
+    const text = (layout.title.text || track.name).trim();
+    const { size, lines } = fitAndWrapTitle(ctx, F, thPx * 0.78, thPx * 0.6, text, wPx, 3);
+    titleWrap = { size, lines, thPx };
+    if (lines.length > 1) {
+      extraTitleH = ((lines.length - 1) * size * 1.12) / H;
+    }
+  }
+  const placed = placeWidgets(layout, stats, extraTitleH);
   const bg = `rgba(10,12,16,${layout.cardOpacity})`;
   ctx.textBaseline = 'alphabetic';
 
@@ -253,14 +335,29 @@ export function drawOverlays(
     } else if (p.kind === 'title') {
       const text = (layout.title.text || track.name).trim();
       ctx.textAlign = 'left';
-      const s = fitFont(ctx, 700, b.h * 0.78, F, text, b.w);
+      const { size: s, lines } = titleWrap ?? fitAndWrapTitle(ctx, F, b.h * 0.78, b.h * 0.6, text, b.w, 3);
       ctx.font = `700 ${s}px "${F}"`;
-      ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = s * 0.25; ctx.shadowOffsetY = s * 0.04;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(text, b.x, b.y + b.h * 0.8);
+      if (opts.satellite) {
+        ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = s * 0.25; ctx.shadowOffsetY = s * 0.04;
+        ctx.fillStyle = '#FFFFFF';
+      } else {
+        ctx.shadowColor = 'rgba(255,255,255,0.9)'; ctx.shadowBlur = s * 0.22; ctx.shadowOffsetY = 0;
+        ctx.fillStyle = '#0F172A';
+      }
+      const lineStep = s * 1.12;
+      if (lines.length <= 1) {
+        ctx.fillText(lines[0] ?? text, b.x, b.y + b.h * 0.8);
+      } else {
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, b.x, b.y + s * 0.95 + idx * lineStep);
+        });
+      }
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       ctx.fillStyle = layout.accent;
-      ctx.fillRect(b.x, b.y + b.h * 0.98, Math.min(b.w * 0.18, s * 2.2), Math.max(2, b.h * 0.07));
+      const barY = lines.length <= 1
+        ? b.y + b.h * 0.98
+        : b.y + s * 0.95 + (lines.length - 1) * lineStep + s * 0.26;
+      ctx.fillRect(b.x, barY, Math.min(b.w * 0.18, s * 2.2), Math.max(2, b.h * 0.07));
     } else if (p.kind === 'attribution') {
       const terrain = opts.terrain ?? MAPTERHORN.attribution;
       const text = opts.satellite

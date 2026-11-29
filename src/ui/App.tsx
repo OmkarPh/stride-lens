@@ -7,8 +7,11 @@ import { Transport } from './Transport';
 import { ExportDialog } from './ExportDialog';
 import { loadFile, openFilePicker } from './files';
 import { SAMPLES, fetchSample } from './samples';
+import { MobileShell } from './mobile/MobileShell';
+import { useIsMobile } from './mobile/useIsMobile';
 
 export function App() {
+  const isMobile = useIsMobile(768);
   const track = useStore(s => s.track);
   const timeline = useStore(s => s.timeline);
   const status = useStore(s => s.status);
@@ -39,6 +42,10 @@ export function App() {
   const toggleTheme = () => {
     setTheme(isDark ? 'light' : 'dark');
   };
+
+  if (isMobile) {
+    return <MobileShell />;
+  }
 
   return (
     <div

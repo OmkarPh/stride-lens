@@ -8,9 +8,13 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:apk": "npm run build && npx cap sync android && cd android && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "@fontsource/archivo": "5.2.8",
     "@fontsource/inter": "5.2.8",
     "@fontsource/oswald": "5.2.8",
@@ -20,7 +24,9 @@
     "@turf/destination": "7.2.0",
     "@turf/distance": "7.2.0",
     "comlink": "4.4.2",
+    "fit-file-parser": "^6.2.10",
     "idb-keyval": "6.2.2",
+    "jszip": "^3.10.2",
     "maplibre-gl": "5.6.0",
     "mediabunny": "1.65.2",
     "react": "19.1.0",
@@ -29,6 +35,7 @@
     "zustand": "5.0.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@types/geojson": "7946.0.16",
     "@types/react": "19.1.8",
     "@types/react-dom": "19.1.6",

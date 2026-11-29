@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { Timeline, Track } from '../core/types';
 import { DEFAULT_LAYOUT, Layout, aspectRatio } from '../core/overlays/schema';
 import { parseGpx, toRawArrays } from '../core/gpx/parse';
+import type { RawArrays } from '../core/track/pipeline';
 import { trackWorker } from '../workers/client';
 import { autoExaggeration, type PlanSettings } from '../core/timeline/build';
 import type { MapStyle } from '../core/map/createMap';
@@ -49,6 +50,8 @@ export function applyTheme(t: ThemeChoice) {
     ? (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : true)
     : t === 'dark';
   document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  (window as unknown as { StrideLensNative?: { setTheme: (dark: boolean) => void } })
+    .StrideLensNative?.setTheme(isDark);
 }
 
 interface State {
@@ -71,6 +74,8 @@ interface State {
   setPlaying: (p: boolean) => void;
   setExporting: (e: boolean) => void;
   loadGpx: (name: string, text: string) => Promise<void>;
+  loadRawArrays: (name: string, arrays: RawArrays) => Promise<void>;
+  unloadTrack: () => void;
   replan: () => Promise<void>;
 }
 
@@ -102,6 +107,7 @@ export const useStore = create<State>((set, get) => ({
     set({ settings: { ...get().settings, ...p } });
     persist();
     if (needsReload && lastFile) get().loadGpx(lastFile.name, lastFile.text);
+    else if (needsReload && lastRawArrays) get().loadRawArrays(lastRawArrays.name, lastRawArrays);
     else schedulePlan();
   },
   setLayout: p => {
@@ -124,36 +130,40 @@ export const useStore = create<State>((set, get) => ({
 
   loadGpx: async (name, text) => {
     lastFile = { name, text };
+    lastRawArrays = null;
     set({ status: 'loading', message: 'Reading track…', fileName: name, playing: false });
     try {
       const raw = parseGpx(name, text);
-      set({ message: 'Fetching terrain and processing…' });
-      const res = await trackWorker().load(toRawArrays(raw), get().settings.plannedPaceSecPerKm);
-      const n = res.track.ele.length;
-      let eleMin = Infinity, eleMax = -Infinity;
-      for (let i = 0; i < n; i++) {
-        if (res.track.ele[i] < eleMin) eleMin = res.track.ele[i];
-        if (res.track.ele[i] > eleMax) eleMax = res.track.ele[i];
-      }
-      const totalGain = res.track.gain[n - 1] ?? 0;
-      const eleDiff = n > 0 ? Math.max(eleMax - eleMin, totalGain) : 0;
-      const hasDecentClimb = eleDiff >= 60;
-      const curLayout = get().layout;
-      const nextLayout = curLayout.profileUserOverride !== undefined
-        ? curLayout
-        : { ...curLayout, profile: hasDecentClimb };
-
-      set({
-        track: res.track,
-        loadInfo: { ms: res.ms, demZoom: res.demZoom, demTiles: res.demTiles, points: raw.coords.length, dem: res.dem },
-        frame: 0,
-        layout: nextLayout,
-      });
-      await get().replan();
-      set({ status: 'ready', message: null });
+      await loadArraysIntoStore(name, toRawArrays(raw), raw.coords.length, set, get);
     } catch (e) {
       set({ status: get().track ? 'ready' : 'error', message: (e as Error).message });
     }
+  },
+
+  loadRawArrays: async (name, arrays) => {
+    lastFile = null;
+    lastRawArrays = arrays;
+    set({ status: 'loading', message: 'Loading activity…', fileName: name, playing: false });
+    try {
+      await loadArraysIntoStore(name, arrays, arrays.lon.length, set, get);
+    } catch (e) {
+      set({ status: get().track ? 'ready' : 'error', message: (e as Error).message });
+    }
+  },
+
+  unloadTrack: () => {
+    lastFile = null;
+    lastRawArrays = null;
+    set({
+      status: 'empty',
+      message: null,
+      fileName: null,
+      track: null,
+      timeline: null,
+      loadInfo: null,
+      frame: 0,
+      playing: false,
+    });
   },
 
   replan: async () => {
@@ -174,6 +184,41 @@ export const useStore = create<State>((set, get) => ({
 }));
 
 let lastFile: { name: string; text: string } | null = null;
+let lastRawArrays: RawArrays | null = null;
+
+async function loadArraysIntoStore(
+  name: string,
+  arrays: RawArrays,
+  pointCount: number,
+  set: (partial: Partial<State>) => void,
+  get: () => State,
+) {
+  set({ message: 'Fetching terrain and processing…' });
+  const res = await trackWorker().load(arrays, get().settings.plannedPaceSecPerKm);
+  const n = res.track.ele.length;
+  let eleMin = Infinity, eleMax = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (res.track.ele[i] < eleMin) eleMin = res.track.ele[i];
+    if (res.track.ele[i] > eleMax) eleMax = res.track.ele[i];
+  }
+  const totalGain = res.track.gain[n - 1] ?? 0;
+  const eleDiff = n > 0 ? Math.max(eleMax - eleMin, totalGain) : 0;
+  const hasDecentClimb = eleDiff >= 60;
+  const curLayout = get().layout;
+  const nextLayout = curLayout.profileUserOverride !== undefined
+    ? curLayout
+    : { ...curLayout, profile: hasDecentClimb };
+
+  set({
+    track: res.track,
+    loadInfo: { ms: res.ms, demZoom: res.demZoom, demTiles: res.demTiles, points: pointCount, dem: res.dem },
+    frame: 0,
+    layout: nextLayout,
+    fileName: name,
+  });
+  await get().replan();
+  set({ status: 'ready', message: null });
+}
 
 /** Debounced, sequenced replanning; stale worker results are dropped (D17). */
 function schedulePlan() {

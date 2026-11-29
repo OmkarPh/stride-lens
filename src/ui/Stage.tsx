@@ -4,6 +4,7 @@ import { createMap, setDemSource } from '../core/map/createMap';
 import { providerById } from '../core/dem/sources';
 import { setPreviewMap } from '../core/map/previewMap';
 import { setRoute, setRouteAccent } from '../core/map/route';
+import { prefetchRouteTiles } from '../core/map/prefetchTiles';
 import { applyFrame } from '../core/map/applyFrame';
 import { drawOverlays, type ProfileCache } from '../core/overlays/render';
 import { MAP_CSS_SCALE, OUTPUT_SIZES } from '../core/overlays/schema';
@@ -94,6 +95,16 @@ export function Stage() {
     lastDrawnRef.current = -1;
   }, [track, mapReady]);
   useEffect(() => { if (mapRef.current) setRouteAccent(mapRef.current, layout.accent); }, [layout.accent, mapReady]);
+
+  useEffect(() => {
+    if (!timeline || !mapReady || exporting) return;
+    const ac = new AbortController();
+    const timer = setTimeout(() => prefetchRouteTiles(timeline, style, dem, ac.signal), 250);
+    return () => {
+      clearTimeout(timer);
+      ac.abort();
+    };
+  }, [timeline, style, dem, mapReady, exporting]);
 
   // render + playback loop
   useEffect(() => {
