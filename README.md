@@ -32,6 +32,48 @@ npm run build      # typecheck + production build
 
 *Requires a Chromium-based browser (Chrome, Edge, Brave, Arc) supporting WebCodecs H.264 encode for video export.*
 
+## Android Beta Release APK (Signed)
+
+Android requires every installable release APK to be signed. Using a consistent release keystore lets friends install updates over previous betas without uninstalling, and avoids debug-certificate warnings.
+
+### 1. One-time: generate a release keystore & config
+
+```sh
+keytool -genkeypair -v \
+  -keystore android/stridelens-release.keystore \
+  -alias stridelens \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Create `android/keystore.properties` (already gitignored):
+
+```properties
+storeFile=../stridelens-release.keystore
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyAlias=stridelens
+keyPassword=YOUR_KEY_PASSWORD
+```
+
+### 2. Build the signed release APK
+
+```sh
+npm run android:release
+```
+
+The signed APK is output at:
+
+```text
+android/app/build/outputs/apk/release/app-release.apk
+```
+
+To verify the signature on the generated APK:
+
+```sh
+/Users/$USER/Library/Android/sdk/build-tools/$(ls /Users/$USER/Library/Android/sdk/build-tools | tail -n 1)/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+```
+
+> **Note on sideloading & Play Protect:** Signing with your own keystore makes the APK properly signed and updatable, but Android devices will still prompt friends once to allow **"Install unknown apps"** (e.g., from WhatsApp/Drive/Files) and Play Protect may ask to scan a new sideloaded app. For zero-prompt installs, upload an AAB (`cd android && ./gradlew bundleRelease`) to **Google Play Console → Internal testing** and share the opt-in link.
+
 ## Using It
 
 Open a `.gpx` file (or drag and drop one anywhere on the window), or select a preloaded sample route. In the sidebar you can customize:

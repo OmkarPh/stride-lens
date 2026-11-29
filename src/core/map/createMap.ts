@@ -36,6 +36,12 @@ export async function createMap(container: HTMLElement, o: MapOptions): Promise<
   map.on('styleimagemissing', e => {
     if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
   });
+  // Suppress noisy non-fatal OpenFreeMap vector-tile expression null warnings from the worker.
+  map.on('error', e => {
+    const msg = e?.error?.message ?? '';
+    if (msg.includes('Expected value to be of type')) return;
+    console.error(e.error || e);
+  });
   await map.once('load');
 
   // Default DEM until the track's own choice arrives (setDemSource). D23

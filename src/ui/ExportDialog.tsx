@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { getPreviewMap } from '../core/map/previewMap';
 import { exportVideo, type ExportProgress } from '../core/export/encode';
+import { downloadVideoBlob, shareVideoBlob } from '../core/export/videoActions';
 import { MAP_CSS_SCALE, OUTPUT_SIZES } from '../core/overlays/schema';
 import { providerById } from '../core/dem/sources';
 import { loadFonts } from '../core/overlays/render';
+import { useActivitiesStore } from '../state/activitiesStore';
+import { useVideoLibraryStore } from '../state/videoLibraryStore';
 import { useStore } from '../state/store';
+import { ExportProgressAnimation } from './ExportAnimations';
 
 type Quality = 'full' | 'quick';
 type Phase = { kind: 'setup' } | { kind: 'running'; p: ExportProgress; started: number }
-  | { kind: 'done'; url: string; bytes: number; ms: number } | { kind: 'error'; message: string };
+  | { kind: 'done'; url: string; blob: Blob; bytes: number; ms: number; savedId: string | null }
+  | { kind: 'error'; message: string };
 
 const PRESETS: Record<Quality, { label: string; scale: number; mbps: number }> = {
   full: { label: 'Full HD', scale: 1, mbps: 10 },
@@ -25,7 +30,11 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const setExporting = useStore(s => s.setExporting);
   const [quality, setQuality] = useState<Quality>('full');
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' });
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const videos = useVideoLibraryStore(s => s.videos);
+  const toggleBookmark = useVideoLibraryStore(s => s.toggleBookmark);
+  const saveGeneratedVideo = useVideoLibraryStore(s => s.saveGeneratedVideo);
 
   const base = OUTPUT_SIZES[layout.aspect];
   const preset = PRESETS[quality];
@@ -60,8 +69,19 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                 terrain: providerById(useStore.getState().loadInfo?.dem.provider ?? 'mapterhorn').attribution },
         onProgress: p => setPhase({ kind: 'running', p, started }),
       });
-      const url = URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
-      setPhase({ kind: 'done', url, bytes: buf.byteLength, ms: performance.now() - started });
+      const blob = new Blob([buf], { type: 'video/mp4' });
+      const url = URL.createObjectURL(blob);
+      const activeActivityId = useActivitiesStore.getState().activeActivityId;
+      const savedMeta = await saveGeneratedVideo({
+        activityId: activeActivityId,
+        activityName: layout.title.text || track.name,
+        fileName,
+        width: W,
+        height: H,
+        durationSec: seconds,
+        blob,
+      }).catch(() => null);
+      setPhase({ kind: 'done', url, blob, bytes: buf.byteLength, ms: performance.now() - started, savedId: savedMeta?.id ?? null });
     } catch (e) {
       if ((e as Error).name === 'AbortError') setPhase({ kind: 'setup' });
       else setPhase({ kind: 'error', message: (e as Error).message });
@@ -112,6 +132,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
         {phase.kind === 'running' && (
           <>
+            <ExportProgressAnimation />
             <div className="progress"><i style={{ width: `${Math.round(phase.p.progress * 100)}%` }} /></div>
             <div className="progress-meta">
               <span>{phase.p.phase === 'warmup' ? 'Loading map tiles…' : phase.p.phase === 'encoding' ? `Rendering frame ${phase.p.frame} / ${phase.p.total}` : 'Finalizing…'}</span>
@@ -121,20 +142,107 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           </>
         )}
 
-        {phase.kind === 'done' && (
-          <>
-            <video className="result" src={phase.url} controls autoPlay loop muted playsInline
-              style={{ aspectRatio: `${W} / ${H}` }} />
-            <ul className="facts">
-              <li><span>File</span><b>{(phase.bytes / 1e6).toFixed(1)} MB · {W}×{H}</b></li>
-              <li><span>Export time</span><b>{(phase.ms / 1000).toFixed(1)} s</b></li>
-            </ul>
-            <div className="row">
-              <a className="btn primary lg block" href={phase.url} download={fileName}>Download MP4</a>
-              <button className="btn ghost lg" onClick={() => setPhase({ kind: 'setup' })}>Again</button>
-            </div>
-          </>
-        )}
+        {phase.kind === 'done' && (() => {
+          const isBookmarked = Boolean(phase.savedId && videos.find(v => v.id === phase.savedId)?.bookmarked);
+          return (
+            <>
+              <video className="result" src={phase.url} controls autoPlay loop muted playsInline
+                style={{ aspectRatio: `${W} / ${H}` }} />
+              <ul className="facts">
+                <li><span>File</span><b>{(phase.bytes / 1e6).toFixed(1)} MB · {W}×{H}</b></li>
+                <li><span>Export time</span><b>{(phase.ms / 1000).toFixed(1)} s</b></li>
+              </ul>
+              {phase.savedId && (
+                <button
+                  type="button"
+                  className="btn ghost block"
+                  data-testid="export-bookmark-btn"
+                  style={{
+                    marginBottom: 8,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    borderColor: isBookmarked ? 'rgba(255, 90, 31, 0.55)' : undefined,
+                    color: isBookmarked ? '#ff5a1f' : undefined,
+                  }}
+                  onClick={async () => {
+                    if (!phase.savedId) return;
+                    const next = await toggleBookmark(phase.savedId);
+                    setActionStatus(next ? 'Bookmarked permanently in Saved Videos' : 'Removed bookmark (kept in recent cache)');
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill={isBookmarked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span>{isBookmarked ? 'Bookmarked' : 'Bookmark Video'}</span>
+                </button>
+              )}
+              {actionStatus && (
+                <p style={{ fontSize: 11, color: '#2ed47a', margin: '0 0 8px', textAlign: 'center', fontWeight: 600 }}>
+                  {actionStatus}
+                </p>
+              )}
+              <div className="row" style={{ gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn ghost lg"
+                  data-testid="export-download-btn"
+                  style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                  onClick={async () => {
+                    try {
+                      const res = await downloadVideoBlob(phase.blob, fileName);
+                      setActionStatus(res === 'shared' ? 'Opened share/save sheet' : 'Downloading MP4…');
+                    } catch (e) {
+                      setActionStatus((e as Error).message || 'Download failed');
+                    }
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Download</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn primary lg block"
+                  data-testid="export-share-btn"
+                  style={{
+                    flex: 1.3,
+                    background: '#FF5A1F',
+                    borderColor: '#FF5A1F',
+                    color: '#FFFFFF',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 7,
+                  }}
+                  onClick={async () => {
+                    try {
+                      const res = await shareVideoBlob(phase.blob, fileName, layout.title.text || track.name);
+                      setActionStatus(res === 'shared' ? 'Shared video' : 'Share not supported here — downloaded MP4');
+                    } catch (e) {
+                      if ((e as Error).name !== 'AbortError') {
+                        setActionStatus((e as Error).message || 'Could not share video');
+                      }
+                    }
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <circle cx="18" cy="5" r="3" />
+                    <circle cx="6" cy="12" r="3" />
+                    <circle cx="18" cy="19" r="3" />
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                  </svg>
+                  <span>Share</span>
+                </button>
+              </div>
+            </>
+          );
+        })()}
 
         {phase.kind === 'error' && (
           <>

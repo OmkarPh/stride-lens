@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { useStore, effectiveExaggeration, effectiveDistance, effectivePitch } from '../state/store';
 import { ASPECTS, FONTS, STAT_TYPES, type StatType } from '../core/overlays/schema';
 import { STAT_LABELS, hms } from '../core/overlays/format';
@@ -13,12 +14,26 @@ export function Sidebar() {
   const setSettings = useStore(s => s.setSettings);
   const setLayout = useStore(s => s.setLayout);
   const disabled = !track;
+  const noEle = Boolean(track && track.elevationSource === 'none');
+  const noHr = Boolean(track && !track.hasHeartRate);
+  const noTime = Boolean(track && !track.hasTime);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
+  };
 
   const n = track?.dist.length ?? 0;
   let lo = Infinity, hi = -Infinity;
-  if (track) for (let i = 0; i < n; i++) { lo = Math.min(lo, track.ele[i]); hi = Math.max(hi, track.ele[i]); }
+  if (track) for (let i = 0; i < n; i++) {
+    const e = track.ele[i];
+    if (Number.isFinite(e)) { lo = Math.min(lo, e); hi = Math.max(hi, e); }
+  }
   const totalGain = track?.gain[n - 1] ?? 0;
-  const eleDiff = track ? Math.max(hi - lo, totalGain) : 0;
+  const eleDiff = track && Number.isFinite(lo) ? Math.max(hi - lo, totalGain) : 0;
 
   const toggleStat = (s: StatType) => {
     const has = layout.stats.includes(s);
@@ -60,9 +75,10 @@ export function Sidebar() {
         </Field>
         <Field label="Timing">
           <Segmented value={settings.mode} onChange={v => setSettings({ mode: v })}
+            onDisabledClick={() => showToast('Real pace requires timestamps (this file has none)')}
             options={[
               { value: 'distance', label: 'Steady' },
-              { value: 'time', label: 'Real pace', disabled: track ? !track.hasTime : false },
+              { value: 'time', label: 'Real pace', disabled: noTime },
             ]} />
         </Field>
       </Section>
@@ -103,11 +119,22 @@ export function Sidebar() {
         <Field label="Stats" value={`${layout.stats.length}/6`}>
           <div className="chips">
             {STAT_TYPES.map(s => {
-              const on = layout.stats.includes(s);
-              const unavailable = (s === 'heartRate' && track && !track.hasHeartRate) || (s === 'clock' && track && !track.hasTime);
+              const unavailableReason =
+                s === 'heartRate' && noHr ? "Heart rate isn't available in this file"
+                : s === 'clock' && noTime ? "Time-of-day isn't available (no timestamps in this file)"
+                : (s === 'elevation' || s === 'gain' || s === 'grade') && noEle ? "Elevation data isn't available for this route"
+                : null;
+              const unavailable = unavailableReason !== null;
+              const on = !unavailable && layout.stats.includes(s);
               return (
-                <button key={s} className={`chip ${on ? 'on' : ''}`} onClick={() => toggleStat(s)}
-                  disabled={!on && layout.stats.length >= 6} title={unavailable ? 'Not in this file' : undefined}
+                <button key={s} className={`chip ${on ? 'on' : ''}`}
+                  onClick={() => {
+                    if (unavailableReason) showToast(unavailableReason);
+                    else toggleStat(s);
+                  }}
+                  aria-disabled={unavailable || (!on && layout.stats.length >= 6) || undefined}
+                  disabled={!unavailable && !on && layout.stats.length >= 6}
+                  title={unavailableReason ?? undefined}
                   data-unavailable={unavailable || undefined}>
                   {on && <span className="chip-n">{layout.stats.indexOf(s) + 1}</span>}{STAT_LABELS[s]}
                 </button>
@@ -115,10 +142,18 @@ export function Sidebar() {
             })}
           </div>
         </Field>
-        <Toggle label="Elevation profile" checked={layout.profile} onChange={v => setLayout({ profile: v, profileUserOverride: true })} />
-        {eleDiff >= 60 && !layout.profile && (
-          <div className="meta" style={{ marginTop: -8 }}>⛰️ +{Math.round(eleDiff)} m climb available</div>
-        )}
+        <div className="ele-profile-toggle-wrap">
+          <Toggle
+            label="Elevation profile"
+            checked={!noEle && layout.profile}
+            disabled={noEle}
+            onDisabledClick={() => showToast("Elevation profile isn't available (no elevation data)")}
+            onChange={v => setLayout({ profile: v, profileUserOverride: true })}
+          />
+          {!noEle && eleDiff >= 60 && !layout.profile && (
+            <div className="meta" style={{ marginTop: 4 }}>⛰️ +{Math.round(eleDiff)} m climb available</div>
+          )}
+        </div>
         <Field label="Units">
           <Segmented value={layout.units} onChange={v => setLayout({ units: v })}
             options={[{ value: 'metric', label: 'Metric' }, { value: 'imperial', label: 'Imperial' }]} />
@@ -139,6 +174,7 @@ export function Sidebar() {
           <Slider min={0} max={0.85} step={0.01} value={layout.cardOpacity} onChange={v => setLayout({ cardOpacity: v })} />
         </Field>
       </Section>
+      {toast && <div key={toast} className="sidebar-toast" role="status" aria-live="polite">{toast}</div>}
     </aside>
   );
 }

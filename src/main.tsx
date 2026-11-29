@@ -9,6 +9,9 @@ import { App } from './ui/App';
 import './ui/app.css';
 import { useStore } from './state/store';
 import { getPreviewMap } from './core/map/previewMap';
+import { initDiagnostics } from './core/diagnostics/logger';
+
+initDiagnostics();
 
 if (import.meta.env.DEV) {
   (window as any).__useStore = useStore;

@@ -192,6 +192,11 @@ export function Stage() {
             </div>
           </div>
         )}
+        {!empty && timeline && (
+          <div className="preview-note" aria-hidden>
+            Preview may jitter while tiles load — exported video is always smooth
+          </div>
+        )}
         {empty && <EmptyState />}
       </div>
     </div>

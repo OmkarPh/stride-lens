@@ -38,15 +38,51 @@ function segmentize(lon: ArrayLike<number>, lat: ArrayLike<number>, dist: ArrayL
   return { type: 'FeatureCollection', features };
 }
 
-/** Adds (or replaces) the route line and the moving dot. */
+function createFinishCheckerImage(): { width: number; height: number; data: Uint8Array } {
+  const size = 48;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const r = size / 2;
+  const border = 4.5;
+
+  // Outer white border
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(r, r, r - 1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner clipped 3x3 black & white checkered circle
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(r, r, r - border - 1, 0, Math.PI * 2);
+  ctx.clip();
+  const cell = (size - border * 2) / 3;
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#111827' : '#FFFFFF';
+      ctx.fillRect(border + col * cell, border + row * cell, cell + 0.5, cell + 0.5);
+    }
+  }
+  ctx.restore();
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
+}
+
+/** Adds (or replaces) the route line, start/finish markers, and the moving dot. */
 export function setRoute(map: Map, track: { lon: ArrayLike<number>; lat: ArrayLike<number>; dist: ArrayLike<number> }, accent = ROUTE_COLOR) {
   const fc = segmentize(track.lon, track.lat, track.dist);
   const start = [track.lon[0], track.lat[0]];
+  const finish = [track.lon[track.lon.length - 1], track.lat[track.lat.length - 1]];
   state.set(map, { segments: fc.features.length, doneCount: 0 });
   const existing = map.getSource('route') as GeoJSONSource | undefined;
   if (existing) {
     map.removeFeatureState({ source: 'route' });
     existing.setData(fc);
+    (map.getSource('route-start') as GeoJSONSource | undefined)?.setData(pointFeature(start));
+    (map.getSource('route-finish') as GeoJSONSource | undefined)?.setData(pointFeature(finish));
     (map.getSource('dot') as GeoJSONSource).setData(pointFeature(start));
     setRouteAccent(map, accent);
     return;
@@ -54,14 +90,35 @@ export function setRoute(map: Map, track: { lon: ArrayLike<number>; lat: ArrayLi
   map.addSource('route', { type: 'geojson', data: fc });
   const layout = { 'line-join': 'round', 'line-cap': 'round' } as const;
   map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout,
-    paint: { 'line-color': '#000000', 'line-opacity': 0.35, 'line-width': 7, 'line-blur': 1.5 } });
+    paint: { 'line-color': '#000000', 'line-opacity': 0.45, 'line-width': 11, 'line-blur': 1.5 } });
   map.addLayer({ id: 'route-ahead', type: 'line', source: 'route', layout,
-    paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.9, 'line-width': 3.5 } });
+    paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.92, 'line-width': 5 } });
   map.addLayer({ id: 'route-done', type: 'line', source: 'route', layout,
     paint: {
-      'line-color': accent, 'line-width': 5.5,
+      'line-color': accent, 'line-width': 8,
       'line-opacity': ['case', ['boolean', ['feature-state', 'done'], false], 1, 0],
     } });
+
+  // Start (green circle + white border) & Finish (checkered black/white circle + white border)
+  map.addSource('route-start', { type: 'geojson', data: pointFeature(start) });
+  map.addLayer({ id: 'route-start', type: 'circle', source: 'route-start',
+    paint: { 'circle-radius': 7, 'circle-color': '#2ED47A', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2.5 } });
+
+  if (!map.hasImage('finish-checker')) {
+    map.addImage('finish-checker', createFinishCheckerImage());
+  }
+  map.addSource('route-finish', { type: 'geojson', data: pointFeature(finish) });
+  map.addLayer({
+    id: 'route-finish',
+    type: 'symbol',
+    source: 'route-finish',
+    layout: {
+      'icon-image': 'finish-checker',
+      'icon-size': 0.38,
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+    },
+  });
 
   // Dot: GeoJSON point + circle layer. Not maplibregl.Marker: DOM markers are missing from video (D11).
   map.addSource('dot', { type: 'geojson', data: pointFeature(start) });

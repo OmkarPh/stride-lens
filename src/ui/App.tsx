@@ -86,7 +86,7 @@ export function App() {
         </div>
         <div className="topbar-actions">
           <select className="btn ghost" value="" aria-label="Load a sample"
-            onChange={async e => { const s = SAMPLES.find(x => x.file === e.target.value); if (s) loadGpx(s.file, await fetchSample(s)); }}>
+            onChange={async e => { const s = SAMPLES.find(x => x.file === e.target.value); if (s) loadGpx(s.file, await fetchSample(s), s.skipDem); }}>
             <option value="" disabled>Samples</option>
             {(['Personal', 'Trail & coast'] as const).map(g => (
               <optgroup key={g} label={g}>

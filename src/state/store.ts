@@ -9,6 +9,7 @@ import type { RawArrays } from '../core/track/pipeline';
 import { trackWorker } from '../workers/client';
 import { autoExaggeration, type PlanSettings } from '../core/timeline/build';
 import type { MapStyle } from '../core/map/createMap';
+import { recordAction } from '../core/diagnostics/logger';
 
 export const Settings = z.object({
   durationS: z.number().min(10).max(90).default(28),
@@ -73,7 +74,7 @@ interface State {
   setFrame: (f: number) => void;
   setPlaying: (p: boolean) => void;
   setExporting: (e: boolean) => void;
-  loadGpx: (name: string, text: string) => Promise<void>;
+  loadGpx: (name: string, text: string, skipDem?: boolean) => Promise<void>;
   loadRawArrays: (name: string, arrays: RawArrays) => Promise<void>;
   unloadTrack: () => void;
   replan: () => Promise<void>;
@@ -105,8 +106,9 @@ export const useStore = create<State>((set, get) => ({
     // planned pace is baked into synthetic timestamps during buildTrack, so it needs a reload (D5)
     const needsReload = p.plannedPaceSecPerKm !== undefined && p.plannedPaceSecPerKm !== get().settings.plannedPaceSecPerKm;
     set({ settings: { ...get().settings, ...p } });
+    recordAction('settings:update', p as Record<string, unknown>);
     persist();
-    if (needsReload && lastFile) get().loadGpx(lastFile.name, lastFile.text);
+    if (needsReload && lastFile) get().loadGpx(lastFile.name, lastFile.text, lastFile.skipDem);
     else if (needsReload && lastRawArrays) get().loadRawArrays(lastRawArrays.name, lastRawArrays);
     else schedulePlan();
   },
@@ -116,11 +118,13 @@ export const useStore = create<State>((set, get) => ({
       ? { ...p, profileUserOverride: true }
       : p;
     set({ layout: { ...get().layout, ...patch } });
+    recordAction('layout:update', patch as Record<string, unknown>);
     persist();
     if (p.aspect && p.aspect !== prevAspect) schedulePlan();
   },
   setTheme: t => {
     set({ theme: t });
+    recordAction('theme:update', { theme: t });
     applyTheme(t);
     persist();
   },
@@ -128,13 +132,14 @@ export const useStore = create<State>((set, get) => ({
   setPlaying: p => set({ playing: p }),
   setExporting: e => set({ exporting: e, playing: false }),
 
-  loadGpx: async (name, text) => {
-    lastFile = { name, text };
+  loadGpx: async (name, text, skipDem) => {
+    lastFile = { name, text, skipDem };
     lastRawArrays = null;
+    recordAction('track:load_gpx', { skipDem: Boolean(skipDem) });
     set({ status: 'loading', message: 'Reading track…', fileName: name, playing: false });
     try {
       const raw = parseGpx(name, text);
-      await loadArraysIntoStore(name, toRawArrays(raw), raw.coords.length, set, get);
+      await loadArraysIntoStore(name, toRawArrays(raw), raw.coords.length, set, get, skipDem);
     } catch (e) {
       set({ status: get().track ? 'ready' : 'error', message: (e as Error).message });
     }
@@ -143,6 +148,7 @@ export const useStore = create<State>((set, get) => ({
   loadRawArrays: async (name, arrays) => {
     lastFile = null;
     lastRawArrays = arrays;
+    recordAction('track:load_activity', { points: arrays.lon.length });
     set({ status: 'loading', message: 'Loading activity…', fileName: name, playing: false });
     try {
       await loadArraysIntoStore(name, arrays, arrays.lon.length, set, get);
@@ -154,6 +160,7 @@ export const useStore = create<State>((set, get) => ({
   unloadTrack: () => {
     lastFile = null;
     lastRawArrays = null;
+    recordAction('track:unload');
     set({
       status: 'empty',
       message: null,
@@ -183,7 +190,7 @@ export const useStore = create<State>((set, get) => ({
   },
 }));
 
-let lastFile: { name: string; text: string } | null = null;
+let lastFile: { name: string; text: string; skipDem?: boolean } | null = null;
 let lastRawArrays: RawArrays | null = null;
 
 async function loadArraysIntoStore(
@@ -192,9 +199,10 @@ async function loadArraysIntoStore(
   pointCount: number,
   set: (partial: Partial<State>) => void,
   get: () => State,
+  skipDem?: boolean,
 ) {
   set({ message: 'Fetching terrain and processing…' });
-  const res = await trackWorker().load(arrays, get().settings.plannedPaceSecPerKm);
+  const res = await trackWorker().load(arrays, get().settings.plannedPaceSecPerKm, skipDem);
   const n = res.track.ele.length;
   let eleMin = Infinity, eleMax = -Infinity;
   for (let i = 0; i < n; i++) {

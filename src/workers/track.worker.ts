@@ -11,7 +11,7 @@ let dem: DemSampler | null = null;
 let track: Track | null = null;
 
 const api = {
-  async load(raw: RawArrays, plannedPaceSecPerKm: number) {
+  async load(raw: RawArrays, plannedPaceSecPerKm: number, skipDem?: boolean) {
     const t0 = performance.now();
     let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
     for (let i = 0; i < raw.lon.length; i++) {
@@ -30,7 +30,7 @@ const api = {
       dem = await createDemSampler(AWS_TERRAIN, [w, s, e, n], pad);
     }
     const sample = (lon: number, lat: number) => dem!.sample(lon, lat);
-    track = buildTrack(raw, { plannedPaceSecPerKm, sampleDem: sample });
+    track = buildTrack(raw, { plannedPaceSecPerKm, sampleDem: skipDem ? undefined : sample });
     return { track, ms: performance.now() - t0, demZoom: dem.zoom, demTiles: dem.tiles, dem: demChoice };
   },
   plan(settings: PlanSettings) {

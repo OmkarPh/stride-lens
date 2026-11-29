@@ -11,7 +11,7 @@ export function EmptyState() {
 
   const pick = async (s: Sample) => {
     setBusy(s.file);
-    try { await loadGpx(s.file, await fetchSample(s)); } finally { setBusy(null); }
+    try { await loadGpx(s.file, await fetchSample(s), s.skipDem); } finally { setBusy(null); }
   };
 
   return (

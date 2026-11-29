@@ -18,16 +18,20 @@ export function Field({ label, value, children }: { label: string; value?: React
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, disabled }: {
-  value: T; options: { value: T; label: ReactNode; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean;
+export function Segmented<T extends string>({ value, options, onChange, disabled, onDisabledClick }: {
+  value: T; options: { value: T; label: ReactNode; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean; onDisabledClick?: (v: T) => void;
 }) {
   return (
     <div className="segmented" role="radiogroup">
-      {options.map(o => (
-        <button key={o.value} role="radio" aria-checked={o.value === value}
-          className={o.value === value ? 'on' : ''} disabled={disabled || o.disabled}
-          onClick={() => onChange(o.value)}>{o.label}</button>
-      ))}
+      {options.map(o => {
+        const isDisabled = Boolean(disabled || o.disabled);
+        return (
+          <button key={o.value} role="radio" aria-checked={o.value === value}
+            aria-disabled={isDisabled || undefined}
+            className={`${o.value === value ? 'on' : ''}${isDisabled ? ' disabled' : ''}`.trim()}
+            onClick={() => isDisabled ? onDisabledClick?.(o.value) : onChange(o.value)}>{o.label}</button>
+        );
+      })}
     </div>
   );
 }
@@ -43,11 +47,22 @@ export function Slider({ value, min, max, step, onChange }: {
   );
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ checked, onChange, label, disabled, onDisabledClick }: {
+  checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; onDisabledClick?: () => void;
+}) {
   return (
-    <label className="toggle">
+    <label
+      className={`toggle${disabled ? ' disabled' : ''}`}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? (e) => { e.preventDefault(); onDisabledClick?.(); } : undefined}
+    >
       <span>{label}</span>
-      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
+      <input
+        type="checkbox"
+        checked={disabled ? false : checked}
+        readOnly={disabled}
+        onChange={e => { if (!disabled) onChange(e.target.checked); }}
+      />
       <i aria-hidden />
     </label>
   );

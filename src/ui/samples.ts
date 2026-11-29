@@ -1,4 +1,4 @@
-export interface Sample { file: string; title: string; place: string; detail: string; group: 'Personal' | 'Trail & coast' }
+export interface Sample { file: string; title: string; place: string; detail: string; group: 'Personal' | 'Trail & coast'; skipDem?: boolean }
 
 /** Bundled sample tracks (public/samples), WTFPL-licensed fixtures by Jonathan Bell. */
 export const SAMPLES: Sample[] = [
@@ -17,6 +17,8 @@ export const SAMPLES: Sample[] = [
     detail: '50 km race course · planned route' },
   { group: 'Trail & coast', file: 'diamond-head-oahu-sea-level.gpx', title: 'Diamond Head', place: 'Oʻahu, Hawaiʻi',
     detail: '15 km coastal run · 0–217 m' },
+  { group: 'Trail & coast', file: 'marines-no-ele-no-hr.gpx', title: 'Marine Drive (no ele / HR)', place: 'Mumbai',
+    detail: '8.1 km · flat · timed · no elevation or HR', skipDem: true },
 ];
 
 export async function fetchSample(s: Sample): Promise<string> {

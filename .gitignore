@@ -3,3 +3,7 @@ dist
 *.log
 .DS_Store
 *.tsbuildinfo
+*.keystore
+*.jks
+android/keystore.properties
+tmp/

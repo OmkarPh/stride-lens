@@ -6,7 +6,7 @@ const KM_PER_MI = 1.609344;
 const FT_PER_M = 3.28084;
 
 export const STAT_LABELS: Record<StatType, string> = {
-  pace: 'Pace', speed: 'Speed', distance: 'Distance', elapsed: 'Time', movingTime: 'Moving',
+  pace: 'Pace', speed: 'Speed', distance: 'Distance', elapsed: 'Elapsed time', movingTime: 'Moving',
   clock: 'Clock', elevation: 'Elevation', gain: 'Climb', grade: 'Grade', heartRate: 'Heart rate',
 };
 

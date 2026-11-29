@@ -7,6 +7,7 @@ import { Sidebar } from '../Sidebar';
 import { Transport } from '../Transport';
 import { SAMPLES, fetchSample, type Sample } from '../samples';
 import { BottomSheet } from './BottomSheet';
+import { BrandLogoIcon } from './BrandLogoIcon';
 import type { MobileTab } from './TimelineTab';
 
 interface Props {
@@ -45,6 +46,7 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
   const setActiveActivityId = useActivitiesStore(s => s.setActiveActivityId);
 
   const [sampleOpen, setSampleOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const studioScrollRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -56,7 +58,7 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
     setSampleOpen(false);
     setActiveActivityId(null);
     const gpxText = await fetchSample(s);
-    await loadGpx(s.file, gpxText);
+    await loadGpx(s.file, gpxText, s.skipDem);
   };
 
   const handleUnload = () => {
@@ -69,6 +71,7 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
       <>
         <header className="m-header">
           <div className="m-brand-group">
+            <BrandLogoIcon />
             <span>3D Flyover Studio</span>
           </div>
           <span style={{ fontSize: 11, color: 'var(--muted)' }}>No run loaded</span>
@@ -256,10 +259,8 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
             <button
               className="m-btn-outline"
               data-testid="flyover-reset-prefs-btn"
-              onClick={() => {
-                setSettings(DEFAULT_SETTINGS);
-                setLayout({ ...DEFAULT_LAYOUT, profileUserOverride: undefined });
-              }}
+              style={{ borderColor: 'rgba(255,122,122,0.45)', color: '#ff7a7a' }}
+              onClick={() => setConfirmResetOpen(true)}
             >
               ↺ Reset to Defaults
             </button>
@@ -269,6 +270,38 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
           </div>
         </div>
       </div>
+
+      <BottomSheet
+        open={confirmResetOpen}
+        onClose={() => setConfirmResetOpen(false)}
+        testId="confirm-flyover-reset-sheet"
+      >
+        <b style={{ fontSize: 16, color: '#ff7a7a' }}>↺ Reset Studio Settings?</b>
+        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
+          Restore all 3D Flyover Studio camera, map, and overlay preferences to their defaults?
+        </p>
+        <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+          <button className="m-btn-outline" style={{ flex: 1 }} onClick={() => setConfirmResetOpen(false)}>
+            Cancel
+          </button>
+          <button
+            className="m-btn-primary"
+            data-testid="confirm-flyover-reset-btn"
+            style={{
+              flex: 1,
+              background: 'linear-gradient(135deg, #e53935, #ff5252)',
+              boxShadow: '0 4px 14px rgba(229, 57, 53, 0.32)',
+            }}
+            onClick={() => {
+              setSettings(DEFAULT_SETTINGS);
+              setLayout({ ...DEFAULT_LAYOUT, profileUserOverride: undefined });
+              setConfirmResetOpen(false);
+            }}
+          >
+            Reset
+          </button>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

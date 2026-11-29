@@ -231,9 +231,13 @@ export interface ProfileCache { key: string; path: Path2D; fill: Path2D; minE: n
 function profilePaths(track: Track, b: Box, cache: { current?: ProfileCache }): ProfileCache {
   const key = `${track.name}|${track.dist.length}|${b.x}|${b.y}|${b.w}|${b.h}`;
   if (cache.current?.key === key) return cache.current;
-  const n = track.ele.length, L = track.dist[n - 1];
+  const n = track.ele.length, L = Math.max(1, track.dist[n - 1] || 1);
   let minE = Infinity, maxE = -Infinity;
-  for (let i = 0; i < n; i++) { minE = Math.min(minE, track.ele[i]); maxE = Math.max(maxE, track.ele[i]); }
+  for (let i = 0; i < n; i++) {
+    const e = track.ele[i];
+    if (Number.isFinite(e)) { minE = Math.min(minE, e); maxE = Math.max(maxE, e); }
+  }
+  if (!Number.isFinite(minE)) { minE = 0; maxE = 30; }
   const range = Math.max(30, maxE - minE);
   const padT = b.h * 0.18, padB = b.h * 0.14;
   const step = Math.max(1, Math.floor(n / (b.w / 1.5)));
@@ -260,25 +264,29 @@ export function drawOverlays(
 ) {
   ctx.clearRect(0, 0, W, H);
   const stats = layout.stats.filter(s => s !== 'heartRate' || track.hasHeartRate)
-    .filter(s => s !== 'clock' || track.hasTime);
-  const F = layout.font;
+    .filter(s => s !== 'clock' || track.hasTime)
+    .filter(s => (s !== 'elevation' && s !== 'gain' && s !== 'grade') || track.elevationSource !== 'none');
+  const effectiveLayout = track.elevationSource === 'none' && layout.profile
+    ? { ...layout, profile: false }
+    : layout;
+  const F = effectiveLayout.font;
   let titleWrap: { size: number; lines: string[]; thPx: number } | null = null;
   let extraTitleH = 0;
-  if (layout.title.show) {
-    const ar = aspectRatio(layout.aspect);
+  if (effectiveLayout.title.show) {
+    const ar = aspectRatio(effectiveLayout.aspect);
     const portrait = ar < 0.9;
     const m = portrait ? 0.05 : 0.03;
     const th = portrait ? 0.05 * (9 / 16) / ar * (ar < 0.6 ? 0.9 : 1) : 0.075;
     const thPx = th * H;
     const wPx = (1 - 2 * m) * W;
-    const text = (layout.title.text || track.name).trim();
+    const text = (effectiveLayout.title.text || track.name).trim();
     const { size, lines } = fitAndWrapTitle(ctx, F, thPx * 0.78, thPx * 0.6, text, wPx, 3);
     titleWrap = { size, lines, thPx };
     if (lines.length > 1) {
       extraTitleH = ((lines.length - 1) * size * 1.12) / H;
     }
   }
-  const placed = placeWidgets(layout, stats, extraTitleH);
+  const placed = placeWidgets(effectiveLayout, stats, extraTitleH);
   const bg = `rgba(10,12,16,${layout.cardOpacity})`;
   ctx.textBaseline = 'alphabetic';
 

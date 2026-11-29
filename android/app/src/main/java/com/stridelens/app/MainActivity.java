@@ -1,15 +1,21 @@
 package com.stridelens.app;
 
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -31,6 +37,11 @@ public class MainActivity extends BridgeActivity {
                 public void setTheme(boolean isDark) {
                     runOnUiThread(() -> applyNativeTheme(isDark));
                 }
+
+                @JavascriptInterface
+                public void sendBugReport(String toEmail, String subject, String body, String filename, String fileContent) {
+                    runOnUiThread(() -> launchBugReportEmail(toEmail, subject, body, filename, fileContent));
+                }
             }, "StrideLensNative");
         }
     }
@@ -47,6 +58,25 @@ public class MainActivity extends BridgeActivity {
         if (ctrl != null) {
             ctrl.setAppearanceLightStatusBars(!isDark);
             ctrl.setAppearanceLightNavigationBars(!isDark);
+        }
+    }
+
+    private void launchBugReportEmail(String toEmail, String subject, String body, String filename, String fileContent) {
+        try {
+            File outFile = new File(getCacheDir(), filename);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(fileContent.getBytes(StandardCharsets.UTF_8));
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", outFile);
+            Intent intent = new Intent(Intent.ACTION_SEND);
+            intent.setType("text/plain");
+            intent.putExtra(Intent.EXTRA_EMAIL, new String[] { toEmail });
+            intent.putExtra(Intent.EXTRA_SUBJECT, subject);
+            intent.putExtra(Intent.EXTRA_TEXT, body);
+            intent.putExtra(Intent.EXTRA_STREAM, uri);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, "Send Diagnostic Report"));
+        } catch (Exception ignored) {
         }
     }
 }

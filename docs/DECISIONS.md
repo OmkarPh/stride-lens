@@ -345,6 +345,20 @@ Device exports such as `20260802_171348.gpx` or generic track names become
 - **Confirmed debug clear:** `Settings → Clear All Runs` requires an explicit confirmation bottom sheet before wiping IndexedDB activities and GPS streams.
 - **Native Android tap feel:** Disabled WebView's default blue tap highlight (`-webkit-tap-highlight-color: transparent`) across `.m-shell`, added `touch-action: manipulation`, and applied smooth `scale(0.97)` / `scale(0.92)` active press transitions on buttons, tiles, and navbar items.
 
+<a id="d28"></a>
+## D28. Timeline Thumbnails: Raster Tile Caching Now & Future MapLibre `liberty` Snapshot Option
+
+- **Current implementation (`RouteThumbnail.tsx` + `prefetchTiles.ts`):**
+  - Timeline cards render key-less **Esri `World_Topo_Map`** `256×256` raster JPEG tiles inside `<img>` tags behind a true-aspect-ratio (`360:128`) SVG route polyline (`preserveAspectRatio="xMidYMid meet"`).
+  - Supports three configurable route-framing zoom levels (**`Close`** `0.90` fill default, **`Balanced`** `0.72` fill, **`Wide`** `0.54` fill) in `Settings → App Preferences → Thumbnail Zoom`.
+  - Background pre-warming (`prefetchActivitiesInBackground`) caches tiles for all three zoom levels (plus Flyover satellite & DEM tiles) via `cache: 'force-cache'` in the browser/WebView HTTP cache on app restore and activity import, avoiding duplicate bitmap storage in IndexedDB and keeping the SVG route vector-sharp.
+- **Why it differs visually from Flyover Outdoor:** Flyover's Outdoor map uses **OpenFreeMap `liberty` vector tiles (`.pbf`)** rendered in WebGL via MapLibre GL (with hillshade and 3D buildings), whereas `<img>` tags can only display raster tiles.
+- **Future path for 100% parity with Flyover Outdoor:**
+  1. Maintain **one shared hidden offscreen MapLibre `Map` instance** (`style: STYLE_URL`, `preserveDrawingBuffer: true`, sized `360×128` at `2×` DPR) in a background sequential queue.
+  2. For each newly imported activity (or lazily when missing), `jumpTo` / `fitBounds` the route at `Close`, `Balanced`, and `Wide` framing, wait for `idle`, composite or keep the SVG overlay separate, and capture `canvas.toBlob('image/webp', 0.85)`.
+  3. Store the resulting 3 WebP blobs in IndexedDB (`stridelens:thumb:<id>:<zoom>`) and render them as local object URLs in `RouteThumbnail.tsx`. This keeps WebGL context count at 1, gives 100% visual parity with Flyover's Outdoor map, and works offline (~150–240 KB per run across 3 zoom variants).
+
+
 
 
 

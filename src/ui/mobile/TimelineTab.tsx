@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { type StoredVideoMeta, useVideoLibraryStore } from '../../state/videoLibraryStore';
 import type { ActivitySource, ActivitySport, StoredActivity } from '../../core/activity/types';
 import { BottomSheet } from './BottomSheet';
+import { BrandLogoIcon } from './BrandLogoIcon';
 import { RouteThumbnail } from './RouteThumbnail';
+import { RunDetailView } from './RunDetailView';
+import { VideoPlayerSheet } from './VideoPlayerSheet';
 
 export type MobileTab = 'timeline' | 'flyover' | 'upload' | 'settings';
 
@@ -70,6 +74,8 @@ function sourceLabel(source: ActivitySource): string {
 export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
   const activities = useActivitiesStore(s => s.activities);
   const providers = useActivitiesStore(s => s.providers);
+  const thumbnailZoom = useActivitiesStore(s => s.thumbnailZoom);
+  const renameActivity = useActivitiesStore(s => s.renameActivity);
   const removeActivity = useActivitiesStore(s => s.removeActivity);
 
   const anyConnected = providers.strava.connected || providers.samsung.connected || providers.garmin.connected;
@@ -81,6 +87,18 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
   const [customOpen, setCustomOpen] = useState(false);
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
+  const [confirmRemoveAct, setConfirmRemoveAct] = useState<StoredActivity | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [viewingVideo, setViewingVideo] = useState<StoredVideoMeta | null>(null);
+  const videos = useVideoLibraryStore(s => s.videos);
+
+  const selectedActivity = useMemo(
+    () => (selectedId ? activities.find(a => a.id === selectedId) ?? null : null),
+    [activities, selectedId],
+  );
 
   const availableYears = useMemo(() => {
     const yrs = new Set<number>();
@@ -122,20 +140,72 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
     };
   }, [activities, preset, selectedYear, customFrom, customTo]);
 
+  const removeConfirmSheet = (
+    <BottomSheet
+      open={Boolean(confirmRemoveAct)}
+      onClose={() => setConfirmRemoveAct(null)}
+      testId="confirm-remove-run-sheet"
+    >
+      {confirmRemoveAct && (
+        <>
+          <b style={{ fontSize: 16, color: '#ff7a7a' }}>🗑️ Remove Run?</b>
+          <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
+            Remove <b>{confirmRemoveAct.name}</b> and its cached GPS stream from this device? This action cannot be undone.
+          </p>
+          <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+            <button className="m-btn-outline" style={{ flex: 1 }} onClick={() => setConfirmRemoveAct(null)}>
+              Cancel
+            </button>
+            <button
+              className="m-btn-primary"
+              data-testid="confirm-remove-run-btn"
+              style={{
+                flex: 1,
+                background: 'linear-gradient(135deg, #e53935, #ff5252)',
+                boxShadow: '0 4px 14px rgba(229, 57, 53, 0.32)',
+              }}
+              onClick={() => {
+                const target = confirmRemoveAct;
+                setConfirmRemoveAct(null);
+                if (selectedId === target.id) {
+                  setSelectedId(null);
+                  void removeActivity(target.id);
+                } else {
+                  setRemovingId(target.id);
+                  setTimeout(() => {
+                    void removeActivity(target.id);
+                    setRemovingId(cur => (cur === target.id ? null : cur));
+                  }, 340);
+                }
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </>
+      )}
+    </BottomSheet>
+  );
+
+  if (selectedActivity) {
+    return (
+      <>
+        <RunDetailView
+          activity={selectedActivity}
+          onBack={() => setSelectedId(null)}
+          onGenerateFlyover={onGenerateFlyover}
+          onRequestRemove={act => setConfirmRemoveAct(act)}
+        />
+        {removeConfirmSheet}
+      </>
+    );
+  }
+
   return (
     <>
       <header className="m-header">
         <div className="m-brand-group">
-          <div className="m-brand-icon">
-            <svg viewBox="0 0 1024 1024" width="32" height="32" aria-hidden>
-              <circle cx="694" cy="512" r="130" fill="#FF5A1F" />
-              <g fill="none" stroke="#FF5A1F" strokeWidth="60" strokeLinecap="round">
-                <path d="M424 512H229" />
-                <path d="M471 363H304" />
-                <path d="M471 661H304" />
-              </g>
-            </svg>
-          </div>
+          <BrandLogoIcon />
           <span>StrideLens</span>
         </div>
       </header>
@@ -217,11 +287,20 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
             ) : filtered.map(act => {
               const sm = sportMeta(act.sport);
               return (
-                <article key={act.id} className="m-run-card" data-testid="timeline-run-card">
+                <article
+                  key={act.id}
+                  className={`m-run-card${removingId === act.id ? ' removing' : ''}`}
+                  data-testid="timeline-run-card"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    if (editingId !== act.id) setSelectedId(act.id);
+                  }}
+                >
                   <RouteThumbnail
                     points={act.thumbnailPoints}
                     source={act.source}
                     distanceMeters={act.distanceMeters}
+                    zoomLevel={thumbnailZoom}
                   />
                   <div className="m-run-body">
                     <div className="m-run-top">
@@ -230,7 +309,63 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
                       </span>
                       <span className={`m-src-tag ${act.source}`}>{sourceLabel(act.source)}</span>
                     </div>
-                    <div className="m-run-title">{act.name}</div>
+                    {editingId === act.id ? (
+                      <div className="m-run-title-edit" onClick={e => e.stopPropagation()}>
+                        <input
+                          type="text"
+                          className="m-run-title-input"
+                          data-testid="edit-run-title-input"
+                          value={editingText}
+                          maxLength={80}
+                          autoFocus
+                          aria-label="Edit run title"
+                          onChange={e => setEditingText(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              void renameActivity(act.id, editingText);
+                              setEditingId(null);
+                            } else if (e.key === 'Escape') {
+                              setEditingId(null);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="m-run-title-save"
+                          data-testid="save-run-title-btn"
+                          aria-label="Save run title"
+                          onClick={() => {
+                            void renameActivity(act.id, editingText);
+                            setEditingId(null);
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="m-run-title-row">
+                        <div className="m-run-title">{act.name}</div>
+                        <button
+                          type="button"
+                          className="m-run-title-edit-btn"
+                          data-testid="edit-run-title-btn"
+                          aria-label="Rename run"
+                          title="Rename run"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingId(act.id);
+                            setEditingText(act.name);
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                          </svg>
+                        </button>
+                      </div>
+                    )}
                     <div className="m-run-stats">
                       <div className="m-stat-col">
                         <b>{formatDuration(act.durationSec)}</b>
@@ -252,19 +387,61 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
                     <div className="m-run-bottom">
                       <button
                         className="m-btn-ghost"
-                        style={{ padding: '4px 6px', fontSize: 11 }}
-                        onClick={() => removeActivity(act.id)}
+                        data-testid="remove-run-btn"
+                        style={{
+                          padding: '4px 8px',
+                          fontSize: 11,
+                          color: '#ff7a7a',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                        onClick={(e) => { e.stopPropagation(); setConfirmRemoveAct(act); }}
                         title="Remove from timeline"
                       >
-                        Remove
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                        </svg>
+                        <span>Remove</span>
                       </button>
-                      <button
-                        className="m-btn-flyover-sm"
-                        onClick={() => onGenerateFlyover(act)}
-                      >
-                        <span>Generate Flyover</span>
-                        <span>🎬</span>
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {(() => {
+                          const latestVideo = videos.find(v => v.activityId === act.id);
+                          if (!latestVideo) return null;
+                          return (
+                            <button
+                              type="button"
+                              className="m-pill-btn"
+                              data-testid="timeline-view-video-btn"
+                              style={{
+                                height: 30,
+                                padding: '0 10px',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                borderColor: 'rgba(46, 212, 122, 0.45)',
+                                color: '#2ed47a',
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setViewingVideo(latestVideo);
+                              }}
+                            >
+                              ▶ View Video
+                            </button>
+                          );
+                        })()}
+                        <button
+                          className="m-btn-flyover-sm"
+                          onClick={(e) => { e.stopPropagation(); onGenerateFlyover(act); }}
+                        >
+                          <span>Generate Flyover</span>
+                          <span>🎬</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -273,6 +450,13 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
           </>
         )}
       </div>
+
+      {removeConfirmSheet}
+
+      <VideoPlayerSheet
+        video={viewingVideo}
+        onClose={() => setViewingVideo(null)}
+      />
 
       <BottomSheet
         open={filterOpen}
