@@ -10,7 +10,7 @@ export function applyFrame(map: Map, s: FrameState) {
     new LngLat(c.tLon, c.tLat), c.tAlt,
   );
   map.jumpTo(opts);                       // never easeTo/flyTo: frames must be exact (D1)
-  if (map.getSource('route')) {
+  if (map.getLayer('route-3d')) {
     setRouteProgress(map, s.progress, s.startOpacity ?? 1);
   }
 }

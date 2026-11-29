@@ -3,7 +3,7 @@ import type { Map } from 'maplibre-gl';
 import { createMap, setDemSource } from '../core/map/createMap';
 import { providerById } from '../core/dem/sources';
 import { setPreviewMap } from '../core/map/previewMap';
-import { projectRunnerDot, setRoute, setRouteAccent } from '../core/map/route';
+import { projectRunnerDot, setRoute, setRouteAccent, setRouteExaggeration } from '../core/map/route';
 import { prefetchRouteTiles } from '../core/map/prefetchTiles';
 import { applyFrame } from '../core/map/applyFrame';
 import { drawOverlays, type ProfileCache } from '../core/overlays/render';
@@ -59,7 +59,7 @@ export function Stage() {
   const out = { w: outPx.w * MAP_CSS_SCALE, h: outPx.h * MAP_CSS_SCALE };   // map size in CSS px (D7)
   const scale = avail.w && avail.h ? Math.min(avail.w / out.w, avail.h / out.h) : 0;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const pixelRatio = Math.max(0.2, Math.min(2, scale * dpr));
+  const pixelRatio = Math.max(1, Math.min(2, scale * dpr));
 
   // measure available space
   useEffect(() => {
@@ -88,14 +88,17 @@ export function Stage() {
   const dem = useStore(s => s.loadInfo?.dem);
   // per-track DEM provider and max zoom (D23); before the exaggeration effect so it keeps the new value
   useEffect(() => { if (mapRef.current && dem) setDemSource(mapRef.current, dem); }, [dem?.provider, dem?.maxzoom, mapReady]);
-  useEffect(() => { mapRef.current?.setTerrain({ source: 'dem', exaggeration }); }, [exaggeration, mapReady]);
+  useEffect(() => {
+    mapRef.current?.setTerrain({ source: 'dem', exaggeration });
+    if (mapRef.current) setRouteExaggeration(mapRef.current, exaggeration);
+  }, [exaggeration, mapReady]);
   useEffect(() => { if (!exporting) mapRef.current?.setPixelRatio(pixelRatio); }, [pixelRatio, mapReady, exporting]);
   useEffect(() => { mapRef.current?.resize(); }, [out.w, out.h, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !track) return;
-    setRoute(map, track, useStore.getState().layout.accent);
+    setRoute(map, track, useStore.getState().layout.accent, exaggeration);
     lastDrawnRef.current = -1;
   }, [track, mapReady]);
   useEffect(() => { if (mapRef.current) setRouteAccent(mapRef.current, layout.accent); }, [layout.accent, mapReady]);
