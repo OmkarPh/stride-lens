@@ -6,7 +6,7 @@ This document captures prioritized enhancements, technical architecture plans, a
 
 ## ⭐️ Top Priority: Activity Timeline & Fitness Provider Sync
 
-Transform GPX Flyover from a single-file drop tool into a **personal activity hub**: athletes connect their fitness accounts once, browse all their runs in a rich chronological timeline (like Strava), view route previews and key stats, and generate a 3D flyover video with one click.
+Transform StrideLens from a single-file drop tool into a **personal activity hub**: athletes connect their fitness accounts once, browse all their runs in a rich chronological timeline (like Strava), view route previews and key stats, and generate a 3D flyover video with one click.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -65,7 +65,7 @@ Transform GPX Flyover from a single-file drop tool into a **personal activity hu
 
 ### 2. Timeline UI & User Experience
 
-When opening GPX Flyover without an active video loaded, the Home View displays a **Timeline Activity Feed**:
+When opening StrideLens without an active video loaded, the Home View displays a **Timeline Activity Feed**:
 
 1. **Provider Connect Bar:** One-click connect buttons ("Connect Strava", "Import Samsung Health", "Connect Garmin") with status pills ("● Connected as Omkar").
 2. **Activity Cards:**
@@ -95,10 +95,10 @@ When opening GPX Flyover without an active video loaded, the Home View displays 
 
 ## 🎵 2. Background Music & Soundtracks (Planned)
 
-### Competitive Analysis: Strava Flyover vs. GPX Flyover
+### Competitive Analysis: Strava Flyover vs. StrideLens
 * **Does Strava have native music?**
   **No.** Strava's built-in 3D Flyover feature generates completely **silent video**. When athletes share Strava flyovers to social media (Instagram Stories, TikTok, YouTube Shorts), they must manually screen-record the playback and add music using external video editors (CapCut, InShot) or in-app social media audio pickers.
-* **GPX Flyover Opportunity:**
+* **StrideLens Opportunity:**
   Native, client-side soundtrack embedding into the exported MP4 file. Users can export a ready-to-post video with synced audio right from the browser—no third-party editor required.
 
 ### Curated Preset Soundtracks

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/app-icon.png" width="100" height="100" alt="GPX Flyover Icon" style="border-radius: 22px; box-shadow: 0 4px 14px rgba(0,0,0,0.15);" />
+  <img src="public/app-icon.png" width="100" height="100" alt="StrideLens Icon" style="border-radius: 22px; box-shadow: 0 4px 14px rgba(0,0,0,0.15);" />
 </p>
 
-<h1 align="center">GPX Flyover</h1>
+<h1 align="center">StrideLens</h1>
 
 <p align="center">
   Turn any GPX track into a 3D flyover video with dynamic telemetry overlays, entirely in the browser. Zero server required.

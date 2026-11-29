@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StrideLens — Mobile Native Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root, [data-theme="dark"] {
+      --bg-page: #0d0f14;
+      --phone-border: #232730;
+      --phone-shadow: 0 25px 70px rgba(0,0,0,0.75);
+
+      --app-bg: #0b0d11;
+      --app-bg-2: #12151b;
+      --app-panel: #161a21;
+      --app-panel-2: #1d222b;
+      --app-line: #262c37;
+      --app-fg: #eef1f5;
+      --app-muted: #8b95a5;
+      --app-accent: #ff5a1f;
+      --app-accent-glow: rgba(255, 90, 31, 0.22);
+      --app-danger: #ff7a7a;
+      --app-success: #2ed47a;
+      --nav-active: #ff5a1f;
+      color-scheme: dark;
+    }
+
+    [data-theme="light"] {
+      --bg-page: #e2e8f0;
+      --phone-border: #cbd5e1;
+      --phone-shadow: 0 20px 50px rgba(0,0,0,0.12);
+
+      --app-bg: #f8fafc;
+      --app-bg-2: #ffffff;
+      --app-panel: #ffffff;
+      --app-panel-2: #f1f5f9;
+      --app-line: #e2e8f0;
+      --app-fg: #0f172a;
+      --app-muted: #64748b;
+      --app-accent: #ff5a1f;
+      --app-accent-glow: rgba(255, 90, 31, 0.12);
+      --app-danger: #ef4444;
+      --app-success: #10b981;
+      --nav-active: #ff5a1f;
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg-page);
+      color: var(--app-fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 10px;
+    }
+
+    /* Prototype Meta Bar */
+    .figma-bar {
+      background: var(--app-bg-2);
+      border: 1px solid var(--app-line);
+      border-radius: 999px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      z-index: 50;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .figma-badge {
+      background: #7b2cbf;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+    .nav-toggle-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--app-line);
+      background: var(--app-panel);
+      color: var(--app-fg);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-toggle-btn.active {
+      background: var(--app-accent);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    /* iPhone Frame (393 × 852 pt) */
+    .phone-frame {
+      width: 393px;
+      height: 852px;
+      background: var(--app-bg);
+      border-radius: 54px;
+      border: 10px solid var(--phone-border);
+      box-shadow: var(--phone-shadow), inset 0 0 0 2px rgba(255,255,255,0.06);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Hardware Elements */
+    .dynamic-island {
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 34px;
+      background: #000;
+      border-radius: 20px;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+    }
+    .status-bar {
+      height: 50px;
+      padding: 14px 28px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--app-fg);
+      z-index: 80;
+      flex-shrink: 0;
+    }
+    .home-indicator {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 135px;
+      height: 4.5px;
+      background: var(--app-fg);
+      opacity: 0.35;
+      border-radius: 3px;
+      z-index: 90;
+      pointer-events: none;
+    }
+
+    /* Screens Viewport */
+    .app-viewport {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .tab-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      overflow-x: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.98);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      padding-bottom: 70px; /* Room for bottom bar */
+    }
+    .tab-screen.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+
+    /* App Header */
+    .app-header {
+      padding: 6px 20px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--app-line);
+      background: var(--app-bg-2);
+      flex-shrink: 0;
+    }
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: #fff;
+      border: 1px solid var(--app-line);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    /* Native Bottom Tab Bar */
+    .bottom-navbar {
+      height: 64px;
+      background: var(--app-bg-2);
+      border-top: 1px solid var(--app-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 85;
+      padding-bottom: 12px;
+      backdrop-filter: blur(12px);
+    }
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: none;
+      border: none;
+      color: var(--app-muted);
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.15s;
+      flex: 1;
+    }
+    .nav-item svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-item.active {
+      color: var(--nav-active);
+    }
+
+    /* Screen 1: Timeline Content */
+    .timeline-content {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Unlinked / Empty State Card */
+    .unlinked-card {
+      background: var(--app-panel);
+      border: 1px solid var(--app-line);
+      border-radius: 20px;
+      padding: 24px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    }
+    .unlinked-icon-circle {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--app-accent-glow);
+      color: var(--app-accent);
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+    }
+    .unlinked-card h3 {
+      font-family: 'Archivo', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .unlinked-card p {
+      font-size: 12px;
+      color: var(--app-muted);
+      line-height: 1.45;
+      max-width: 280px;
+    }
+    .btn-link-action {
+      height: 42px;
+      padding: 0 20px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--app-accent);
+      color: #fff;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(255,90,31,0.3);
+      margin-top: 4px;
+    }
+
+    /* Connected Feed Cards */
+    .run-card {
+      background: var(--app-panel);
+      border: 1px solid var(--app-line);
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 8px 24px -6px rgba(0,0,0,0.3);
+    }
+    .run-thumb {
+      height: 120px;
+      background: #0e1116;
+      display: grid;
+      place-items: center;
+      position: relative;
+      border-bottom: 1px solid var(--app-line);
+    }
+    .run-thumb svg { width: 85%; height: 80%; }
+    .thumb-badge {
+      position: absolute;
+      bottom: 8px;
+      left: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(0,0,0,0.75);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 6px;
+      backdrop-filter: blur(4px);
+    }
+    .run-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .run-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .run-sport { font-size: 11px; font-weight: 700; color: var(--app-muted); text-transform: uppercase; }
+    .src-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+    .src-tag.strava { background: rgba(252,76,2,0.15); color: #FC4C02; border: 1px solid rgba(252,76,2,0.3); }
+    .src-tag.samsung { background: rgba(33,150,243,0.15); color: #2196F3; border: 1px solid rgba(33,150,243,0.3); }
+    .src-tag.garmin { background: rgba(0,122,255,0.15); color: #007aff; border: 1px solid rgba(0,122,255,0.3); }
+
+    .run-title {
+      font-family: 'Archivo', sans-serif;
+      font-size: 17px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .run-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .stat-col b { font-family: 'Archivo', sans-serif; font-size: 14px; font-weight: 700; }
+    .stat-col span { font-size: 10px; color: var(--app-muted); text-transform: uppercase; }
+    .run-card-bottom {
+      margin-top: 4px;
+      padding-top: 10px;
+      border-top: 1px solid var(--app-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .btn-flyover-cta {
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--app-accent) 0%, #ff7a3d 100%);
+      color: #fff;
+      border: 0;
+      box-shadow: 0 4px 12px rgba(255,90,31,0.35);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Screen 2: Dedicated Flyover Studio Tab */
+    .studio-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+    }
+    .flyover-empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      text-align: center;
+      background: var(--app-bg);
+      gap: 16px;
+    }
+    .flyover-empty-icon {
+      width: 72px;
+      height: 72px;
+      border-radius: 22px;
+      background: rgba(255, 90, 31, 0.12);
+      border: 1px solid rgba(255, 90, 31, 0.28);
+      display: grid;
+      place-items: center;
+      font-size: 32px;
+      box-shadow: 0 10px 25px rgba(255, 90, 31, 0.15);
+    }
+    .flyover-empty-state h3 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--app-fg);
+      margin: 0;
+    }
+    .flyover-empty-state p {
+      font-size: 13px;
+      color: var(--app-muted);
+      line-height: 1.5;
+      margin: 0;
+      max-width: 290px;
+    }
+    .flyover-empty-actions {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .btn-flyover-outline {
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--app-line);
+      background: var(--app-panel);
+      color: var(--app-fg);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-flyover-outline:hover {
+      background: var(--app-panel-2);
+      border-color: var(--app-accent);
+    }
+    .theme-segmented {
+      display: flex;
+      background: var(--app-panel-2);
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--app-line);
+      gap: 2px;
+    }
+    .theme-segment-btn {
+      flex: 1;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--app-muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .theme-segment-btn.active {
+      background: var(--app-panel);
+      color: var(--app-fg);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+    }
+    .studio-viewport {
+      flex: 1;
+      position: relative;
+      background: radial-gradient(circle at 50% 50%, #1e2837 0%, #0b0e14 100%);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+    .studio-hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      z-index: 20;
+    }
+    .hud-chip {
+      background: rgba(14, 18, 24, 0.7);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 10px;
+      padding: 6px 12px;
+      color: #fff;
+    }
+    .hud-chip span { font-size: 9px; text-transform: uppercase; color: rgba(255,255,255,0.7); display: block; }
+    .hud-chip b { font-family: 'Archivo'; font-size: 15px; }
+
+    .studio-drawer {
+      background: var(--app-bg-2);
+      border-top: 1px solid var(--app-line);
+      padding: 14px 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .scrub-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .play-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #fff;
+      color: #000;
+      border: 0;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .scrub-bar {
+      flex: 1;
+      height: 6px;
+      background: rgba(255,255,255,0.15);
+      border-radius: 3px;
+    }
+    .scrub-fill {
+      width: 48%;
+      height: 100%;
+      background: var(--app-accent);
+      border-radius: 3px;
+    }
+
+    /* Screen 3: Dedicated Upload Tab */
+    .upload-content {
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .upload-tile {
+      background: var(--app-panel);
+      border: 1px solid var(--app-line);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .upload-tile:active { background: var(--app-accent-glow); border-color: var(--app-accent); }
+    .upload-tile-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: var(--app-panel-2);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .upload-tile-info b { font-size: 14px; }
+    .upload-tile-info p { font-size: 11px; color: var(--app-muted); margin-top: 2px; }
+
+    /* Screen 4: Settings Tab */
+    .settings-content {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .settings-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--app-muted);
+      margin: 4px 0 -4px;
+    }
+    .settings-group {
+      background: var(--app-panel);
+      border: 1px solid var(--app-line);
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .settings-item {
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--app-line);
+    }
+    .settings-item:last-child { border-bottom: none; }
+    .settings-item-info b { font-size: 14px; }
+    .settings-item-info p { font-size: 11px; color: var(--app-muted); margin-top: 2px; }
+    .btn-connect {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-connect.connected {
+      background: rgba(46, 212, 122, 0.15);
+      color: var(--app-success);
+      border: 1px solid rgba(46, 212, 122, 0.3);
+    }
+    .proto-disclaimer {
+      background: rgba(255, 90, 31, 0.12);
+      border: 1px dashed rgba(255, 90, 31, 0.4);
+      border-radius: 8px;
+      padding: 6px 10px;
+      margin: 8px 14px 0;
+      font-size: 11px;
+      color: #ff9166;
+      line-height: 1.4;
+      text-align: center;
+      z-index: 25;
+    }
+    .sample-pill {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--app-panel);
+      border: 1px solid var(--app-line);
+      border-radius: 14px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: left;
+    }
+    .sample-pill:hover {
+      background: var(--app-panel-2);
+      border-color: var(--app-accent);
+      transform: translateY(-1px);
+    }
+    .sample-pill-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .sample-pill-body { flex: 1; min-width: 0; }
+    .sample-pill-body b { font-size: 13px; display: block; color: var(--app-fg); }
+    .sample-pill-body p { font-size: 11px; color: var(--app-muted); margin-top: 2px; }
+    .sample-tag {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255,90,31,0.15);
+      color: var(--app-accent);
+      margin-left: 6px;
+    }
+
+    /* Modal Sheet for Deduplication */
+    .bottom-sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    .bottom-sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .bottom-sheet {
+      background: var(--app-bg);
+      border-top: 1px solid var(--app-line);
+      border-radius: 24px 24px 0 0;
+      padding: 20px 18px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 80%;
+      transform: translateY(100%);
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .bottom-sheet-backdrop.open .bottom-sheet {
+      transform: translateY(0);
+    }
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--app-muted);
+      opacity: 0.4;
+      margin: -6px auto 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Controller Bar for Testing -->
+  <div class="figma-bar">
+    <span class="figma-badge">FIGMA MOBILE DESIGN</span>
+    <span style="font-size:12px; font-weight:700;">Switch State:</span>
+    <button class="nav-toggle-btn active" id="btnModeEmpty" onclick="toggleFeedState('empty')">1. Empty State (No Apps)</button>
+    <button class="nav-toggle-btn" id="btnModeConnected" onclick="toggleFeedState('connected')">2. Connected State (Feed)</button>
+    <button class="nav-toggle-btn" onclick="openDedupModal()">📥 Dedup Sheet</button>
+    <button class="nav-toggle-btn" onclick="toggleTheme()" id="themeBtn">🌓 Theme</button>
+  </div>
+
+  <!-- Mobile Phone Shell -->
+  <div class="phone-frame">
+
+    <!-- Top Hardware Status -->
+    <div class="status-bar">
+      <span>9:41</span>
+      <div style="display:flex; gap:6px; font-size:12px;">
+        <span>5G</span>
+        <span>100%</span>
+      </div>
+    </div>
+    <div class="dynamic-island">
+      <div style="width:10px; height:10px; border-radius:50%; background:#10b981;"></div>
+      <div style="font-size:10px; font-weight:700; color:#fff;">GPX 3D</div>
+    </div>
+
+    <!-- Screen Stage -->
+    <div class="app-viewport">
+
+      <!-- ============================================== -->
+      <!-- TAB 1: TIMELINE (FEED / EMPTY STATE)          -->
+      <!-- ============================================== -->
+      <section class="tab-screen active" id="tabTimeline">
+        
+        <header class="app-header">
+          <div class="brand-group">
+            <div class="brand-icon">
+              <svg viewBox="0 0 1024 1024" width="18" height="18">
+                <circle cx="694" cy="512" r="130" fill="#FF5A1F"/>
+                <g fill="none" stroke="#FF5A1F" stroke-width="60" stroke-linecap="round">
+                  <path d="M424 512H229"/>
+                  <path d="M471 363H304"/>
+                  <path d="M471 661H304"/>
+                </g>
+              </svg>
+            </div>
+            <span>StrideLens</span>
+          </div>
+          <button class="nav-toggle-btn" style="height:28px; padding:0 10px; font-size:11px;" onclick="switchTab('settings')">
+            ⚙️ Accounts
+          </button>
+        </header>
+
+        <div class="timeline-content">
+
+          <!-- State A: Empty / No App Linked View -->
+          <div id="unlinkedState" class="unlinked-card">
+            <div class="unlinked-icon-circle">🔗</div>
+            <h3>Connect a Fitness Provider</h3>
+            <p>Sync all your runs automatically from <b>Strava, Samsung Health, or Garmin</b> to view your timeline and generate 3D flyovers.</p>
+            <button class="btn-link-action" onclick="switchTab('settings')">
+              <span>Link Account in Settings</span>
+              <span>→</span>
+            </button>
+            <button class="nav-toggle-btn" style="background:transparent; border:none; color:var(--app-muted);" onclick="switchTab('upload')">
+              Or upload files manually
+            </button>
+          </div>
+
+          <!-- State B: Connected Feed View -->
+          <div id="connectedFeed" style="display:none; flex-direction:column; gap:16px;">
+            
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <b style="font-family:'Archivo'; font-size:17px;">Your Runs</b>
+              <span style="font-size:11px; color:var(--app-muted);">60 runs synced</span>
+            </div>
+
+            <!-- Card 1 -->
+            <article class="run-card">
+              <div class="run-thumb">
+                <svg viewBox="0 0 100 60">
+                  <path d="M10,48 Q30,12 50,28 T90,16" fill="none" stroke="rgba(255,90,31,0.25)" stroke-width="6" stroke-linecap="round"/>
+                  <path d="M10,48 Q30,12 50,28 T90,16" fill="none" stroke="#FF5A1F" stroke-width="3" stroke-linecap="round"/>
+                  <circle cx="10" cy="48" r="3.5" fill="#2ed47a"/>
+                  <circle cx="90" cy="16" r="3.5" fill="#FF5A1F"/>
+                </svg>
+                <span class="thumb-badge">10.12 km</span>
+              </div>
+              <div class="run-body">
+                <div class="run-top-row">
+                  <span class="run-sport">🏃 Road Run • Yesterday</span>
+                  <span class="src-tag strava">Strava</span>
+                </div>
+                <div class="run-title">Marine Drive 10K Sunset Tempo</div>
+                <div class="run-stats">
+                  <div class="stat-col"><b>49:15</b><span>Time</span></div>
+                  <div class="stat-col"><b>4:52</b><span>Pace</span></div>
+                  <div class="stat-col"><b>+22m</b><span>Gain</span></div>
+                  <div class="stat-col"><b>162</b><span>BPM</span></div>
+                </div>
+                <div class="run-card-bottom">
+                  <span style="font-size:11px; color:var(--app-muted);">Satellite 3D</span>
+                  <button class="btn-flyover-cta" onclick="startFlyoverForRun('Marine Drive 10K Sunset Tempo', '4:52 /km', '10.12 km')">
+                    <span>Generate Flyover</span>
+                    <span>🎬</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 2 -->
+            <article class="run-card">
+              <div class="run-thumb">
+                <svg viewBox="0 0 100 60">
+                  <path d="M15,15 L35,45 L55,20 L75,50 L85,25" fill="none" stroke="rgba(33,150,243,0.25)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M15,15 L35,45 L55,20 L75,50 L85,25" fill="none" stroke="#2196F3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="15" cy="15" r="3.5" fill="#2ed47a"/>
+                  <circle cx="85" cy="25" r="3.5" fill="#2196F3"/>
+                </svg>
+                <span class="thumb-badge">15.40 km</span>
+              </div>
+              <div class="run-body">
+                <div class="run-top-row">
+                  <span class="run-sport">⛰️ Trail Run • Nov 24</span>
+                  <span class="src-tag samsung">Samsung</span>
+                </div>
+                <div class="run-title">Karjat Sub-District Mountain Loop</div>
+                <div class="run-stats">
+                  <div class="stat-col"><b>1:34:10</b><span>Time</span></div>
+                  <div class="stat-col"><b>6:07</b><span>Pace</span></div>
+                  <div class="stat-col"><b>+468m</b><span>Gain</span></div>
+                  <div class="stat-col"><b>155</b><span>BPM</span></div>
+                </div>
+                <div class="run-card-bottom">
+                  <span style="font-size:11px; color:var(--app-muted);">Relief 2.0x</span>
+                  <button class="btn-flyover-cta" onclick="startFlyoverForRun('Karjat Mountain Loop', '6:07 /km', '15.40 km')">
+                    <span>Generate Flyover</span>
+                    <span>🎬</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ============================================== -->
+      <!-- TAB 2: FLYOVER 3D STUDIO                       -->
+      <!-- ============================================== -->
+      <section class="tab-screen studio-container" id="tabFlyover">
+        
+        <!-- State A: Empty State when no run is loaded -->
+        <div id="flyoverEmptyView" class="flyover-empty-state">
+          <div class="flyover-empty-icon">🎬</div>
+          <h3>No Active Run Loaded</h3>
+          <p>Select a run from your Timeline to generate a cinematic 3D flyover, or upload any GPX/FIT file directly.</p>
+          
+          <div class="flyover-empty-actions">
+            <button class="btn-flyover-cta" style="height:44px; justify-content:center;" onclick="switchTab('timeline')">
+              <span>View Timeline Runs</span>
+              <span>→</span>
+            </button>
+            <button class="btn-flyover-outline" onclick="triggerDirectUpload()">
+              <span>📁</span>
+              <span>Upload GPX or FIT File</span>
+            </button>
+            <button class="btn-flyover-outline" style="border-style:dashed; opacity:0.95;" onclick="openSampleChooserModal()">
+              <span>✨</span>
+              <span>Load Sample Run by Terrain...</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- State B: Active Flyover Studio Player -->
+        <div id="flyoverActiveView" style="display:none; flex:1; flex-direction:column; height:100%;">
+          
+          <div class="proto-disclaimer">
+            ℹ️ <b>Prototype Preview</b>: This simplified 2D preview is for mobile wireframe planning. The live production view renders full 3D MapLibre terrain, satellite raster tiles, and telemetry HUD as implemented in the main web app.
+          </div>
+
+          <div class="studio-viewport">
+            <div class="studio-hud-top">
+              <div class="hud-chip">
+                <span id="activeRunName">Marine Drive 10K</span>
+                <b id="activeRunPace">4:52 /km</b>
+              </div>
+              <div class="hud-chip" style="text-align:right;">
+                <span>Distance</span>
+                <b id="activeRunDist">10.12 km</b>
+              </div>
+            </div>
+
+            <!-- Drone Flight Center Graphic -->
+            <svg viewBox="0 0 100 120" style="width:240px; height:240px; z-index:10;">
+              <path d="M20,110 Q50,40 80,10" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="4" stroke-linecap="round"/>
+              <path d="M20,110 Q35,75 50,55" fill="none" stroke="#FF5A1F" stroke-width="5" stroke-linecap="round"/>
+              <circle cx="50" cy="55" r="9" fill="rgba(255,90,31,0.3)"/>
+              <circle cx="50" cy="55" r="4.5" fill="#FF5A1F" stroke="#fff" stroke-width="2"/>
+            </svg>
+          </div>
+
+          <div class="studio-drawer">
+            <div class="scrub-row">
+              <button class="play-btn">▶</button>
+              <div class="scrub-bar">
+                <div class="scrub-fill"></div>
+              </div>
+              <span style="font-size:11px; font-family:'Archivo';">0:14 / 0:28</span>
+            </div>
+
+            <div style="display:flex; gap:10px;">
+              <button class="nav-toggle-btn" style="flex:1; height:40px; justify-content:center;">Cam: Cinematic (1.1×)</button>
+              <button class="btn-flyover-cta" style="flex:1; height:40px; justify-content:center;" onclick="alert('Exporting 1080p MP4...')">Export Video 🚀</button>
+            </div>
+            <button class="btn-flyover-outline" style="height:32px; font-size:11px;" onclick="resetFlyoverRun()">
+              ✕ Close Studio & Unload Run
+            </button>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============================================== -->
+      <!-- TAB 3: UPLOAD FITNESS DATA                     -->
+      <!-- ============================================== -->
+      <section class="tab-screen" id="tabUpload">
+        
+        <header class="app-header">
+          <b style="font-size:16px;">Import Fitness Data</b>
+          <span style="font-size:12px; color:var(--app-muted);">Local Ingestion</span>
+        </header>
+
+        <div class="upload-content">
+          <p style="font-size:12px; color:var(--app-muted); line-height:1.45;">
+            Select your workout files directly from your phone storage, Google Drive, or iCloud. Files are parsed 100% locally in your browser.
+          </p>
+
+          <!-- Tile 1: Samsung Health ZIP -->
+          <div class="upload-tile" onclick="openDedupModal()">
+            <div class="upload-tile-icon" style="color:#2196F3;">📦</div>
+            <div class="upload-tile-info">
+              <b>Samsung Health Export ZIP</b>
+              <p>Personal data archive download with full GPS</p>
+            </div>
+          </div>
+
+          <!-- Tile 2: Garmin FIT -->
+          <div class="upload-tile" onclick="alert('File Picker: Select Garmin .fit file')">
+            <div class="upload-tile-icon" style="color:#007aff;">⌚</div>
+            <div class="upload-tile-info">
+              <b>Garmin / Wahoo .FIT File</b>
+              <p>Binary workout track from watch or web export</p>
+            </div>
+          </div>
+
+          <!-- Tile 3: GPX Track -->
+          <div class="upload-tile" onclick="openSingleGpxModal()">
+            <div class="upload-tile-icon" style="color:#ff5a1f;">🗺️</div>
+            <div class="upload-tile-info">
+              <b>Standard GPX Track</b>
+              <p>Direct upload with instant Flyover or Timeline launch</p>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============================================== -->
+      <!-- TAB 4: SETTINGS & PROVIDER CONNECTIONS         -->
+      <!-- ============================================== -->
+      <section class="tab-screen" id="tabSettings">
+        
+        <header class="app-header">
+          <b style="font-size:16px;">Settings</b>
+          <span style="font-size:12px; color:var(--app-muted);">Sync & Prefs</span>
+        </header>
+
+        <div class="settings-content">
+          
+          <div class="settings-section-title">Connected Fitness Apps</div>
+          
+          <div class="settings-group">
+            
+            <!-- Strava -->
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <b>Strava</b>
+                <p>Auto-syncs runs & telemetry streams</p>
+              </div>
+              <button class="btn-connect connected" id="btnStrava" onclick="toggleConnect('strava')">Connected ✓</button>
+            </div>
+
+            <!-- Samsung Health -->
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <b>Samsung Health</b>
+                <p>Sync via Health Connect or export ZIP</p>
+              </div>
+              <button class="btn-connect connected" id="btnSamsung" onclick="toggleConnect('samsung')">Connected ✓</button>
+            </div>
+
+            <!-- Garmin -->
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <b>Garmin Connect</b>
+                <p>Official Developer Program Free Tier</p>
+              </div>
+              <button class="btn-connect unconnected" id="btnGarmin" onclick="toggleConnect('garmin')">Connect</button>
+            </div>
+
+          </div>
+
+          <div class="settings-section-title">App Preferences</div>
+          
+          <div class="settings-group">
+            <!-- Appearance / Theme Toggle -->
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <b>Appearance</b>
+                <p>Choose dark or light theme</p>
+              </div>
+              <div class="theme-segmented">
+                <button class="theme-segment-btn active" id="btnThemeDark" onclick="setAppTheme('dark')">
+                  🌙 Dark
+                </button>
+                <button class="theme-segment-btn" id="btnThemeLight" onclick="setAppTheme('light')">
+                  ☀️ Light
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <b>Units</b>
+                <p>Metric (km, m) / Imperial (mi, ft)</p>
+              </div>
+              <span style="font-weight:700; font-size:13px;">Metric</span>
+            </div>
+            <div class="settings-item">
+              <div class="settings-item-info">
+                <b>Default Video Length</b>
+                <p>Standard social media length</p>
+              </div>
+              <span style="font-weight:700; font-size:13px;">28 s</span>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+    </div>
+
+    <!-- Single GPX Ingestion Bottom Sheet Modal -->
+    <div class="bottom-sheet-backdrop" id="singleGpxSheet" onclick="if(event.target===this) closeSingleGpxModal()">
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <div>
+            <b style="font-size:15px;">morning_marine_drive.gpx</b>
+            <p style="font-size:11px; color:var(--app-muted);">8.10 km • Elevation 12–24m • Coastal Beach Route</p>
+          </div>
+          <span style="font-size:11px; font-weight:700; color:var(--app-accent); background:rgba(255,90,31,0.15); padding:3px 8px; border-radius:999px;">
+            Single Track
+          </span>
+        </div>
+
+        <div style="background:var(--app-panel); border:1px solid var(--app-line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span style="color:var(--app-muted);">Location & Terrain</span>
+            <b>Mumbai Coastline (Flat Road / Beach)</b>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span style="color:var(--app-muted);">Telemetry Found</span>
+            <b style="color:var(--app-success);">GPS Coordinates, Heart Rate, Elevation</b>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
+          <button class="btn-flyover-cta" style="height:44px; justify-content:center;" onclick="handleSingleGpxAction('flyover')">
+            <span>Launch 3D Flyover Studio Now</span>
+            <span>🎬</span>
+          </button>
+          <button class="btn-flyover-outline" style="height:40px; justify-content:center;" onclick="handleSingleGpxAction('timeline')">
+            <span>Save to Timeline Only</span>
+            <span>📋</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sample Run Chooser Bottom Sheet Modal -->
+    <div class="bottom-sheet-backdrop" id="sampleChooserSheet" onclick="if(event.target===this) closeSampleChooserModal()">
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <b style="font-size:16px;">Choose a Sample Terrain</b>
+            <p style="font-size:11px; color:var(--app-muted);">Explore real GPS tracks across varied geography</p>
+          </div>
+          <button class="nav-toggle-btn" style="height:28px; padding:0 8px;" onclick="closeSampleChooserModal()">✕</button>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; margin-top:4px;">
+          
+          <!-- Sample 1: Marine Drive -->
+          <div class="sample-pill" onclick="pickSample('Marine Drive 10K', '4:52 /km', '8.10 km', 'Mumbai coastal waterfront • Sea-level beach terrain')">
+            <div class="sample-pill-icon" style="background:rgba(33,150,243,0.15); color:#2196F3;">🏖️</div>
+            <div class="sample-pill-body">
+              <b>Marine Drive Run <span class="sample-tag">Beach & Coastal</span></b>
+              <p>Mumbai, India • 8.1 km flat seaside boulevard • 0–14 m elevation</p>
+            </div>
+          </div>
+
+          <!-- Sample 2: Karjat Trail -->
+          <div class="sample-pill" onclick="pickSample('Karjat Mountain Trail', '6:07 /km', '21.70 km', 'Sahyadri mountain ridgeline • Steep rocky ascents')">
+            <div class="sample-pill-icon" style="background:rgba(46,212,122,0.15); color:#2ed47a;">⛰️</div>
+            <div class="sample-pill-body">
+              <b>Karjat Trail Loop <span class="sample-tag">Mountain Ridges</span></b>
+              <p>Maharashtra, India • 21.7 km trail • 49–697 m rugged climb</p>
+            </div>
+          </div>
+
+          <!-- Sample 3: Lonavla Walk -->
+          <div class="sample-pill" onclick="pickSample('Lonavla Ghats Walk', '7:30 /km', '3.20 km', 'Misty Western Ghats cliff walk')">
+            <div class="sample-pill-icon" style="background:rgba(255,193,7,0.15); color:#ffc107;">🌲</div>
+            <div class="sample-pill-body">
+              <b>Lonavla Walk <span class="sample-tag">Highland Cliffs</span></b>
+              <p>Western Ghats • 3.2 km scenic vantage loop • Lush green hills</p>
+            </div>
+          </div>
+
+          <!-- Sample 4: Squamish Chief Loop -->
+          <div class="sample-pill" onclick="pickSample('Stawamus Chief Loop', '5:45 /km', '12.70 km', 'Granite cliffs & alpine fjord trails')">
+            <div class="sample-pill-icon" style="background:rgba(156,39,176,0.15); color:#ba68c8;">🧗</div>
+            <div class="sample-pill-body">
+              <b>Stawamus Chief <span class="sample-tag">Granite Alpine</span></b>
+              <p>Squamish, BC • 12.7 km loop • 16–689 m vertical monolith</p>
+            </div>
+          </div>
+
+          <!-- Sample 5: Diamond Head -->
+          <div class="sample-pill" onclick="pickSample('Diamond Head Crater', '5:10 /km', '15.00 km', 'Volcanic crater coastal loop')">
+            <div class="sample-pill-icon" style="background:rgba(255,87,34,0.15); color:#ff5722;">🌋</div>
+            <div class="sample-pill-body">
+              <b>Diamond Head <span class="sample-tag">Volcanic Coast</span></b>
+              <p>Oʻahu, Hawaiʻi • 15.0 km coastal trail • 0–217 m crater rim</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Deduplication Bottom Sheet Modal -->
+    <div class="bottom-sheet-backdrop" id="dedupSheet" onclick="if(event.target===this) closeDedupModal()">
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <div>
+            <b style="font-size:15px;">Samsung_Health_2026.zip</b>
+            <p style="font-size:11px; color:var(--app-muted);">14 activities detected • 11 New • 3 Duplicates</p>
+          </div>
+          <span style="font-size:11px; font-weight:700; color:var(--app-success); background:rgba(46,212,122,0.15); padding:3px 8px; border-radius:999px;">
+            Dedup Ready
+          </span>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px; max-height:240px; overflow-y:auto;">
+          <div class="workout-row" style="padding:10px 12px; background:var(--app-panel); border-radius:10px; display:flex; gap:10px; align-items:center;">
+            <input type="checkbox" checked style="accent-color:var(--app-accent);">
+            <div style="flex:1;">
+              <b style="font-size:13px;">Marine Drive 10K Tempo</b>
+              <p style="font-size:11px; color:var(--app-muted);">Yesterday • 10.12 km • 49:15</p>
+            </div>
+          </div>
+
+          <div class="workout-row" style="padding:10px 12px; background:var(--app-panel); border-radius:10px; display:flex; gap:10px; align-items:center;">
+            <input type="checkbox" checked style="accent-color:var(--app-accent);">
+            <div style="flex:1;">
+              <b style="font-size:13px;">Karjat Sub-District Trail</b>
+              <p style="font-size:11px; color:var(--app-muted);">Nov 24 • 15.40 km • 1:34:10</p>
+            </div>
+          </div>
+
+          <!-- Duplicate -->
+          <div class="workout-row" style="padding:10px 12px; background:transparent; border:1px dashed var(--app-line); border-radius:10px; display:flex; gap:10px; align-items:center; opacity:0.6;">
+            <input type="checkbox" style="accent-color:var(--app-accent);">
+            <div style="flex:1;">
+              <b style="font-size:13px;">Bandra 5K Loop <span style="font-size:9px; background:rgba(255,122,122,0.2); color:var(--app-danger); padding:1px 4px; border-radius:3px;">Duplicate</span></b>
+              <p style="font-size:11px; color:var(--app-muted);">Already in timeline from Garmin</p>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; margin-top:6px;">
+          <button class="nav-toggle-btn" style="flex:1; height:42px; justify-content:center;" onclick="closeDedupModal()">Cancel</button>
+          <button class="btn-flyover-cta" style="flex:1; height:42px; justify-content:center;" onclick="confirmImport()">Add 11 Runs ✓</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Native Bottom Navigation Bar -->
+    <nav class="bottom-navbar">
+      <button class="nav-item active" id="navTimeline" onclick="switchTab('timeline')">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h7"/></svg>
+        <span>Timeline</span>
+      </button>
+
+      <button class="nav-item" id="navFlyover" onclick="switchTab('flyover')">
+        <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span>Flyover</span>
+      </button>
+
+      <button class="nav-item" id="navUpload" onclick="switchTab('upload')">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Upload</span>
+      </button>
+
+      <button class="nav-item" id="navSettings" onclick="switchTab('settings')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+    <!-- iOS Home Indicator -->
+    <div class="home-indicator"></div>
+  </div>
+
+  <script>
+    function switchTab(tabName) {
+      const tabs = ['timeline', 'flyover', 'upload', 'settings'];
+      tabs.forEach(t => {
+        const screen = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+        const nav = document.getElementById('nav' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (t === tabName) {
+          screen.classList.add('active');
+          nav.classList.add('active');
+        } else {
+          screen.classList.remove('active');
+          nav.classList.remove('active');
+        }
+      });
+    }
+
+    function toggleFeedState(state) {
+      const unlinked = document.getElementById('unlinkedState');
+      const feed = document.getElementById('connectedFeed');
+      const btnEmpty = document.getElementById('btnModeEmpty');
+      const btnConn = document.getElementById('btnModeConnected');
+
+      if (state === 'empty') {
+        unlinked.style.display = 'flex';
+        feed.style.display = 'none';
+        btnEmpty.classList.add('active');
+        btnConn.classList.remove('active');
+      } else {
+        unlinked.style.display = 'none';
+        feed.style.display = 'flex';
+        btnConn.classList.add('active');
+        btnEmpty.classList.remove('active');
+      }
+      switchTab('timeline');
+    }
+
+    function openDedupModal() {
+      document.getElementById('dedupSheet').classList.add('open');
+    }
+
+    function closeDedupModal() {
+      document.getElementById('dedupSheet').classList.remove('open');
+    }
+
+    function confirmImport() {
+      closeDedupModal();
+      toggleFeedState('connected');
+      alert('11 workouts imported! Now displaying your synchronized feed on the Timeline.');
+    }
+
+    function toggleConnect(provider) {
+      const btn = document.getElementById('btn' + provider.charAt(0).toUpperCase() + provider.slice(1));
+      if (btn.classList.contains('connected')) {
+        btn.classList.remove('connected');
+        btn.classList.add('unconnected');
+        btn.textContent = 'Connect';
+      } else {
+        btn.classList.add('connected');
+        btn.classList.remove('unconnected');
+        btn.textContent = 'Connected ✓';
+      }
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.getAttribute('data-theme') !== 'light';
+      setAppTheme(isDark ? 'light' : 'dark');
+    }
+
+    function setAppTheme(theme) {
+      const html = document.documentElement;
+      html.setAttribute('data-theme', theme);
+      const isDark = theme === 'dark';
+      document.getElementById('themeBtn').textContent = isDark ? '🌓 Dark' : '☀️ Light';
+      
+      const btnDark = document.getElementById('btnThemeDark');
+      const btnLight = document.getElementById('btnThemeLight');
+      if (btnDark && btnLight) {
+        if (isDark) {
+          btnDark.classList.add('active');
+          btnLight.classList.remove('active');
+        } else {
+          btnLight.classList.add('active');
+          btnDark.classList.remove('active');
+        }
+      }
+    }
+
+    function startFlyoverForRun(name, pace, dist) {
+      document.getElementById('activeRunName').textContent = name;
+      document.getElementById('activeRunPace').textContent = pace;
+      document.getElementById('activeRunDist').textContent = dist;
+      document.getElementById('flyoverEmptyView').style.display = 'none';
+      document.getElementById('flyoverActiveView').style.display = 'flex';
+      switchTab('flyover');
+    }
+
+    function resetFlyoverRun() {
+      document.getElementById('flyoverActiveView').style.display = 'none';
+      document.getElementById('flyoverEmptyView').style.display = 'flex';
+    }
+
+    function loadSampleRun() {
+      startFlyoverForRun('Marine Drive 10K Sunset', '4:52 /km', '10.12 km');
+    }
+
+    function triggerDirectUpload() {
+      switchTab('upload');
+    }
+
+    function openSingleGpxModal() {
+      document.getElementById('singleGpxSheet').classList.add('open');
+    }
+
+    function closeSingleGpxModal() {
+      document.getElementById('singleGpxSheet').classList.remove('open');
+    }
+
+    function handleSingleGpxAction(action) {
+      closeSingleGpxModal();
+      if (action === 'flyover') {
+        startFlyoverForRun('Marine Drive Beach 8.1K (Uploaded)', '4:48 /km', '8.10 km');
+      } else {
+        toggleFeedState('connected');
+        switchTab('timeline');
+        alert('GPX track saved to your Timeline!');
+      }
+    }
+
+    function openSampleChooserModal() {
+      document.getElementById('sampleChooserSheet').classList.add('open');
+    }
+
+    function closeSampleChooserModal() {
+      document.getElementById('sampleChooserSheet').classList.remove('open');
+    }
+
+    function pickSample(name, pace, dist, desc) {
+      closeSampleChooserModal();
+      startFlyoverForRun(name, pace, dist);
+    }
+  </script>
+</body>
+</html>

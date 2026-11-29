@@ -1,6 +1,6 @@
 # Color Theme & Visual Design Tokens
 
-This document details the complete color palette, design tokens, HUD overlay styling, and 3D map layer aesthetics used throughout GPX Flyover.
+This document details the complete color palette, design tokens, HUD overlay styling, and 3D map layer aesthetics used throughout StrideLens.
 
 ---
 
