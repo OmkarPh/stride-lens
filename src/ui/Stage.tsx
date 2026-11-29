@@ -3,7 +3,7 @@ import type { Map } from 'maplibre-gl';
 import { createMap, setDemSource } from '../core/map/createMap';
 import { providerById } from '../core/dem/sources';
 import { setPreviewMap } from '../core/map/previewMap';
-import { setRoute, setRouteAccent } from '../core/map/route';
+import { projectRunnerDot, setRoute, setRouteAccent } from '../core/map/route';
 import { prefetchRouteTiles } from '../core/map/prefetchTiles';
 import { applyFrame } from '../core/map/applyFrame';
 import { drawOverlays, type ProfileCache } from '../core/overlays/render';
@@ -144,7 +144,8 @@ export function Stage() {
       const ctx = cv.getContext('2d')!;
       drawOverlays(ctx, st.layout, fr, tr, cv.width, cv.height, cache,
         { satellite: st.settings.style === 'satellite', plannedTime: !tr.hasTime,
-          terrain: providerById(st.loadInfo?.dem.provider ?? 'mapterhorn').attribution });
+          terrain: providerById(st.loadInfo?.dem.provider ?? 'mapterhorn').attribution,
+          runnerDot: map ? projectRunnerDot(map, fr) : undefined });
       fpsCount++;
       if (now - fpsT > 500) { setFps(st.playing ? Math.round(fpsCount * 1000 / (now - fpsT)) : 0); fpsCount = 0; fpsT = now; }
     };

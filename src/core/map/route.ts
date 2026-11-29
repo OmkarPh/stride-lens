@@ -11,7 +11,12 @@ export const pointFeature = (c: number[]): Feature<Point> =>
  * which only touches paint data. (Animating a line-gradient instead forces MapLibre to rebuild the line
  * buckets every frame, ~300 ms per frame during export.) See docs/DECISIONS.md D8 and docs/BUGS.md B12.
  */
-interface RouteState { segments: number; doneCount: number; atFinish: boolean; startOpacity: number }
+interface RouteState {
+  segments: number;
+  doneCount: number;
+  atFinish: boolean;
+  startOpacity: number;
+}
 const state = new WeakMap<Map, RouteState>();
 
 function segmentize(lon: ArrayLike<number>, lat: ArrayLike<number>, dist: ArrayLike<number>): FeatureCollection<LineString> {
@@ -71,22 +76,37 @@ function createFinishCheckerImage(): { width: number; height: number; data: Uint
   return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
 }
 
-/** Adds (or replaces) the route line, start/finish markers, and the moving dot. */
+/** Projects the runner's current (lon, lat) to normalized [0..1] map coordinates synchronously. */
+export function projectRunnerDot(
+  map: Map,
+  frame: { lon: number; lat: number; progress: number; hideDot?: boolean },
+): { nx: number; ny: number } | undefined {
+  if (frame.hideDot || frame.progress >= 0.995) return undefined;
+  const el = map.getContainer();
+  const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return undefined;
+  const pt = map.project([frame.lon, frame.lat]);
+  return { nx: pt.x / w, ny: pt.y / h };
+}
+
+/** Adds (or replaces) the route line and start/finish markers. */
 export function setRoute(map: Map, track: { lon: ArrayLike<number>; lat: ArrayLike<number>; dist: ArrayLike<number> }, accent = ROUTE_COLOR) {
   const fc = segmentize(track.lon, track.lat, track.dist);
   const start = [track.lon[0], track.lat[0]];
   const finish = [track.lon[track.lon.length - 1], track.lat[track.lat.length - 1]];
-  state.set(map, { segments: fc.features.length, doneCount: 0, atFinish: false, startOpacity: 0 });
 
   const shadowW: ['interpolate', ['linear'], ['zoom'], number, number, number, number, number, number] =
-    ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 15, 16, 20];
-  const casingW: ['interpolate', ['linear'], ['zoom'], number, number, number, number, number, number] =
-    ['interpolate', ['linear'], ['zoom'], 11, 8, 14, 13, 16, 17];
+    ['interpolate', ['linear'], ['zoom'], 11, 8, 14, 12, 16, 15];
   const doneW: ['interpolate', ['linear'], ['zoom'], number, number, number, number, number, number] =
-    ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 9, 16, 12];
+    ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 8, 16, 11];
 
   const existing = map.getSource('route') as GeoJSONSource | undefined;
-  if (existing) {
+  const prev = state.get(map);
+  if (existing && prev) {
+    prev.doneCount = 0;
+    prev.atFinish = false;
+    prev.startOpacity = 0;
+    prev.segments = fc.features.length;
     map.removeFeatureState({ source: 'route' });
     existing.setData(fc);
     (map.getSource('route-start') as GeoJSONSource | undefined)?.setData(pointFeature(start));
@@ -96,31 +116,23 @@ export function setRoute(map: Map, track: { lon: ArrayLike<number>; lat: ArrayLi
     }
     (map.getSource('route-finish') as GeoJSONSource | undefined)?.setData(pointFeature(finish));
     if (map.getLayer('route-finish')) map.setPaintProperty('route-finish', 'icon-opacity', 0);
-    if (map.getLayer('dot')) {
-      map.setPaintProperty('dot', 'circle-opacity', 1);
-      map.setPaintProperty('dot', 'circle-stroke-opacity', 1);
-    }
-    if (map.getLayer('dot-halo')) map.setPaintProperty('dot-halo', 'circle-opacity', 0.3);
-    (map.getSource('dot') as GeoJSONSource).setData(pointFeature(start));
     if (map.getLayer('route-shadow')) map.setPaintProperty('route-shadow', 'line-width', shadowW);
-    if (map.getLayer('route-casing')) map.setPaintProperty('route-casing', 'line-width', casingW);
     if (map.getLayer('route-done')) map.setPaintProperty('route-done', 'line-width', doneW);
     setRouteAccent(map, accent);
     return;
   }
+
+  state.set(map, { segments: fc.features.length, doneCount: 0, atFinish: false, startOpacity: 0 });
+
   map.addSource('route', { type: 'geojson', data: fc });
   const layout = { 'line-join': 'round', 'line-cap': 'round' } as const;
   const doneOpacity: ['case', ['boolean', ['feature-state', 'done'], false], number, number] = [
     'case', ['boolean', ['feature-state', 'done'], false], 1, 0,
   ];
-  // 3-layer opaque zoom-scaled stack: dark outer edge -> crisp white casing -> vivid accent core (D8).
+  // 2-layer opaque zoom-scaled stack: single crisp black border -> bold accent core (D8).
   map.addLayer({
     id: 'route-shadow', type: 'line', source: 'route', layout,
     paint: { 'line-color': '#0B0D11', 'line-width': shadowW, 'line-opacity': doneOpacity },
-  });
-  map.addLayer({
-    id: 'route-casing', type: 'line', source: 'route', layout,
-    paint: { 'line-color': '#FFFFFF', 'line-width': casingW, 'line-opacity': doneOpacity },
   });
   map.addLayer({
     id: 'route-done', type: 'line', source: 'route', layout,
@@ -158,36 +170,28 @@ export function setRoute(map: Map, track: { lon: ArrayLike<number>; lat: ArrayLi
       'icon-opacity': 0,
     },
   });
-
-  // Dot: GeoJSON point + circle layer. Not maplibregl.Marker: DOM markers are missing from video (D11).
-  map.addSource('dot', { type: 'geojson', data: pointFeature(start) });
-  map.addLayer({
-    id: 'dot-halo', type: 'circle', source: 'dot',
-    paint: { 'circle-radius': 16, 'circle-color': accent, 'circle-opacity': 0.3, 'circle-pitch-alignment': 'map' },
-  });
-  map.addLayer({
-    id: 'dot', type: 'circle', source: 'dot',
-    paint: { 'circle-radius': 8.5, 'circle-color': accent, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3 },
-  });
 }
 
 export function setRouteAccent(map: Map, accent: string) {
   if (!map.getLayer('route-done')) return;
   map.setPaintProperty('route-done', 'line-color', accent);
-  map.setPaintProperty('dot', 'circle-color', accent);
-  map.setPaintProperty('dot-halo', 'circle-color', accent);
 }
 
-/** Colours segments up to `progress` (0–1); manages start reveal and swaps cursor to finish marker at the end. */
+/** Colours segments up to `progress` (0–1), manages start reveal, and swaps to finish marker at the end. */
 export function setRouteProgress(map: Map, progress: number, startOpacity = 1) {
   const st = state.get(map);
   if (!st) return;
-  const target = Math.max(0, Math.min(st.segments, Math.floor(progress * st.segments + 1e-6)));
+
+  const atFinish = progress >= 0.995;
+  const target = atFinish
+    ? st.segments
+    : Math.max(0, Math.min(st.segments, Math.floor(progress * st.segments)));
   if (target !== st.doneCount) {
     if (target > st.doneCount) for (let k = st.doneCount; k < target; k++) map.setFeatureState({ source: 'route', id: k }, { done: true });
     else for (let k = target; k < st.doneCount; k++) map.setFeatureState({ source: 'route', id: k }, { done: false });
     st.doneCount = target;
   }
+
   if (Math.abs(startOpacity - st.startOpacity) > 0.005 || (startOpacity === 0 && st.startOpacity !== 0) || (startOpacity === 1 && st.startOpacity !== 1)) {
     st.startOpacity = startOpacity;
     if (map.getLayer('route-start')) {
@@ -195,14 +199,8 @@ export function setRouteProgress(map: Map, progress: number, startOpacity = 1) {
       map.setPaintProperty('route-start', 'circle-stroke-opacity', startOpacity);
     }
   }
-  const atFinish = progress >= 0.995;
   if (atFinish !== st.atFinish) {
     st.atFinish = atFinish;
     if (map.getLayer('route-finish')) map.setPaintProperty('route-finish', 'icon-opacity', atFinish ? 1 : 0);
-    if (map.getLayer('dot')) {
-      map.setPaintProperty('dot', 'circle-opacity', atFinish ? 0 : 1);
-      map.setPaintProperty('dot', 'circle-stroke-opacity', atFinish ? 0 : 1);
-    }
-    if (map.getLayer('dot-halo')) map.setPaintProperty('dot-halo', 'circle-opacity', atFinish ? 0 : 0.3);
   }
 }

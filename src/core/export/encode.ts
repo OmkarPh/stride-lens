@@ -3,6 +3,7 @@ import { Output, Mp4OutputFormat, BufferTarget, CanvasSource, canEncodeVideo } f
 import type { Timeline, Track } from '../types';
 import type { Layout } from '../overlays/schema';
 import { applyFrame } from '../map/applyFrame';
+import { projectRunnerDot } from '../map/route';
 import { drawOverlays, type DrawOptions, type ProfileCache } from '../overlays/render';
 
 /** Resolves once all tiles are loaded and drawn, or after a timeout so export never hangs (D9). */
@@ -61,7 +62,10 @@ export async function exportVideo(args: {
       await waitForIdle(map);                                  // all tiles loaded and drawn
       timing.idle += performance.now() - t; t = performance.now();
       ctx.drawImage(map.getCanvas(), 0, 0, W, H);
-      drawOverlays(octx, layout, frames[f], track, W, H, cache, args.draw);
+      drawOverlays(octx, layout, frames[f], track, W, H, cache, {
+        ...args.draw,
+        runnerDot: projectRunnerDot(map, frames[f]),
+      });
       ctx.drawImage(overlay, 0, 0);
       timing.draw += performance.now() - t; t = performance.now();
       await video.add(f / fps, 1 / fps);

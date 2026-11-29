@@ -256,13 +256,39 @@ function profilePaths(track: Track, b: Box, cache: { current?: ProfileCache }): 
   return cache.current;
 }
 
-export interface DrawOptions { satellite: boolean; plannedTime: boolean; terrain?: string /* DEM attribution, D23 */ }
+export interface DrawOptions {
+  satellite: boolean;
+  plannedTime: boolean;
+  terrain?: string; /* DEM attribution, D23 */
+  runnerDot?: { nx: number; ny: number };
+}
 
 export function drawOverlays(
   ctx: CanvasRenderingContext2D, layout: Layout, frame: FrameState, track: Track,
   W: number, H: number, cache: { current?: ProfileCache }, opts: DrawOptions,
 ) {
   ctx.clearRect(0, 0, W, H);
+  if (opts.runnerDot) {
+    const dx = opts.runnerDot.nx * W;
+    const dy = opts.runnerDot.ny * H;
+    const k = Math.min(W, H) / 1080;
+    ctx.save();
+    ctx.fillStyle = layout.accent;
+    ctx.globalAlpha = 0.32;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 28 * k, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(dx, dy, 19 * k, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = layout.accent;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 13.5 * k, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   const stats = layout.stats.filter(s => s !== 'heartRate' || track.hasHeartRate)
     .filter(s => s !== 'clock' || track.hasTime)
     .filter(s => (s !== 'elevation' && s !== 'gain' && s !== 'grade') || track.elevationSource !== 'none');
