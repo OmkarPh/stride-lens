@@ -14,7 +14,7 @@ export function applyFrame(map: Map, s: FrameState) {
   );
   map.jumpTo(opts);                       // never easeTo/flyTo: frames must be exact (D1)
   if (map.getSource('route')) {
-    setRouteProgress(map, s.progress);
+    setRouteProgress(map, s.progress, s.startOpacity ?? 1);
     const dotSource = map.getSource('dot') as GeoJSONSource | undefined;
     if (dotSource) {
       dotSource.setData(s.hideDot ? EMPTY_DOT : pointFeature([s.lon, s.lat]));

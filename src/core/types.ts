@@ -31,6 +31,7 @@ export interface FrameState {
     isFinal?: boolean;
   };
   hideDot?: boolean;
+  startOpacity?: number;
 }
 
 export interface Timeline {

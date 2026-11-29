@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { downloadVideoBlob, shareVideoBlob } from '../../core/export/videoActions';
 import { type StoredVideoMeta, useVideoLibraryStore } from '../../state/videoLibraryStore';
+import { useKeepScreenOn } from '../../core/wakeLock';
 import { BottomSheet } from './BottomSheet';
 
 interface Props {
@@ -17,6 +18,8 @@ export function VideoPlayerSheet({ video, onClose, onToast }: Props) {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useKeepScreenOn('player', Boolean(video && url));
 
   const liveVideo = video ? (videos.find(v => v.id === video.id) ?? video) : null;
 

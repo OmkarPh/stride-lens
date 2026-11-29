@@ -12,6 +12,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
@@ -59,6 +60,14 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public String shareVideo(String fileName, String title, String base64Data) {
                     return launchVideoShare(fileName, title, base64Data);
+                }
+
+                @JavascriptInterface
+                public void setKeepScreenOn(boolean keepOn) {
+                    runOnUiThread(() -> {
+                        if (keepOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    });
                 }
             }, "StrideLensNative");
         }

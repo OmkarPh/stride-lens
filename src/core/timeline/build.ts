@@ -311,7 +311,7 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   });
 
   const frames: FrameState[] = [];
-  const pushFrame = (si: number, c: Cam, hideDot?: boolean) => {
+  const pushFrame = (si: number, c: Cam, hideDot?: boolean, startOpacity = 1) => {
     const [lonC, latC] = proj.toLonLat(c.x, c.y);
     const [tLon, tLat] = proj.toLonLat(c.tx, c.ty);
     frames.push({
@@ -321,12 +321,16 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
       camera: { lon: lonC, lat: latC, alt: c.alt, tLon, tLat, tAlt: c.tAlt },
       stats: statsAt(track, si),
       hideDot,
+      startOpacity,
     });
   };
 
   for (let k = 0; k < introFrames; k++) {
-    const t = easeInOutCubic(introFrames > 1 ? k / (introFrames - 1) : 1);
-    pushFrame(0, lerpCam(skyTopDown, chase(0), t), true);
+    const raw = introFrames > 1 ? k / (introFrames - 1) : 1;
+    const t = easeInOutCubic(raw);
+    // Keep the green start point hidden on the initial top-down view; smoothly reveal it once zoomed in.
+    const startOpacity = raw <= 0.65 ? 0 : easeInOutCubic((raw - 0.65) / 0.35);
+    pushFrame(0, lerpCam(skyTopDown, chase(0), t), true, startOpacity);
   }
   // Pace/speed cards update twice a second (like a watch) instead of every frame: the held value is
   // sampled from the smoothed series, so it stays a pure function of the frame index.

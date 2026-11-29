@@ -9,6 +9,7 @@ import { applyFrame } from '../core/map/applyFrame';
 import { drawOverlays, type ProfileCache } from '../core/overlays/render';
 import { MAP_CSS_SCALE, OUTPUT_SIZES } from '../core/overlays/schema';
 import { FPS, effectiveExaggeration, useStore } from '../state/store';
+import { useKeepScreenOn } from '../core/wakeLock';
 import { EmptyState } from './EmptyState';
 
 /** Pause on the final frame before the preview loops back to the start. */
@@ -31,7 +32,10 @@ export function Stage() {
   const setLayout = useStore(s => s.setLayout);
   const style = useStore(s => s.settings.style);
   const settings = useStore(s => s.settings);
+  const playing = useStore(s => s.playing);
   const exporting = useStore(s => s.exporting);
+  useKeepScreenOn('preview', playing);
+  useKeepScreenOn('export', exporting);
   const exaggeration = effectiveExaggeration(settings, track);
   const [tipDismissed, setTipDismissed] = useState(false);
 

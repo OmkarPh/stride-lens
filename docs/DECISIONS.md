@@ -114,6 +114,8 @@ All in `buildTimeline` (`src/core/timeline/build.ts`):
   MapLibre to rebuild line buckets, costing **about 300 ms per frame** during export ([B12](BUGS.md#b12)).
   Feature-state only updates paint data. Export went to about 14 ms per frame.
 - Layers, bottom to top: `route-casing` (dark blur), `route-ahead` (white), `route-done` (accent), `dot-halo`, `dot`.
+- Line widths stay bold so the path reads clearly on satellite and in export: casing 18 / ahead 9 /
+  done 13 (px). Start/finish markers and the runner dot are sized to match.
 
 <a id="d9"></a>
 ## D9. Export reuses the warm preview map

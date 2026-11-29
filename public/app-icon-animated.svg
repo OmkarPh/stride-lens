@@ -1,36 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="StrideLens Icon">
   <style>
     @keyframes strideL2 {
-      0%, 0.8% { stroke-dashoffset: 240; opacity: 0.2; }
-      5.3%, 99.4% { stroke-dashoffset: 0; opacity: 1; }
+      0%, 1.6% { stroke-dashoffset: 240; opacity: 0.2; }
+      10.6%, 99.4% { stroke-dashoffset: 0; opacity: 1; }
       100% { stroke-dashoffset: 240; opacity: 0.2; }
     }
     @keyframes strideL1 {
-      0%, 1.4% { stroke-dashoffset: 240; opacity: 0.2; }
-      5.9%, 99.4% { stroke-dashoffset: 0; opacity: 1; }
+      0%, 2.8% { stroke-dashoffset: 240; opacity: 0.2; }
+      11.8%, 99.4% { stroke-dashoffset: 0; opacity: 1; }
       100% { stroke-dashoffset: 240; opacity: 0.2; }
     }
     @keyframes strideL3 {
-      0%, 2% { stroke-dashoffset: 240; opacity: 0.2; }
-      6.5%, 99.4% { stroke-dashoffset: 0; opacity: 1; }
+      0%, 4% { stroke-dashoffset: 240; opacity: 0.2; }
+      13%, 99.4% { stroke-dashoffset: 0; opacity: 1; }
       100% { stroke-dashoffset: 240; opacity: 0.2; }
     }
     @keyframes strideDot {
-      0%, 1.8% { transform: scale(0.4); opacity: 0; }
-      4.95% { transform: scale(1.12); opacity: 1; }
-      6.3%, 99.4% { transform: scale(1); opacity: 1; }
+      0%, 3.6% { transform: scale(0.4); opacity: 0; }
+      9.9% { transform: scale(1.12); opacity: 1; }
+      12.6%, 99.4% { transform: scale(1); opacity: 1; }
       100% { transform: scale(0.4); opacity: 0; }
     }
     .line {
       stroke-dasharray: 240;
       stroke-dashoffset: 0;
     }
-    .l2 { animation: strideL2 10s cubic-bezier(0.2, 0, 0, 1) infinite; }
-    .l1 { animation: strideL1 10s cubic-bezier(0.2, 0, 0, 1) infinite; }
-    .l3 { animation: strideL3 10s cubic-bezier(0.2, 0, 0, 1) infinite; }
+    .l2 { animation: strideL2 5s cubic-bezier(0.2, 0, 0, 1) infinite; }
+    .l1 { animation: strideL1 5s cubic-bezier(0.2, 0, 0, 1) infinite; }
+    .l3 { animation: strideL3 5s cubic-bezier(0.2, 0, 0, 1) infinite; }
     .dot {
       transform-origin: 694px 512px;
-      animation: strideDot 10s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+      animation: strideDot 5s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
     }
   </style>
   <rect x="8" y="8" width="1008" height="1008" rx="225" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="16" />

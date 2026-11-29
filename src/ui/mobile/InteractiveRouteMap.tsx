@@ -113,14 +113,14 @@ export function InteractiveRouteMap({ points }: Props) {
         type: 'line',
         source: 'detail-route',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.9, 'line-width': 6.5 },
+        paint: { 'line-color': '#FFFFFF', 'line-opacity': 1, 'line-width': 8 },
       });
       map.addLayer({
         id: 'detail-route-line',
         type: 'line',
         source: 'detail-route',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#FF5A1F', 'line-width': 4 },
+        paint: { 'line-color': '#FF5A1F', 'line-width': 5 },
       });
 
       map.addSource('detail-start', { type: 'geojson', data: pointFeature(points[0]) });

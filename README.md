@@ -10,6 +10,22 @@
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="tmp/screenshots/screen1-timeline.svg" width="30%" alt="Timeline — activity feed with route thumbnails" />
+  &nbsp;
+  <img src="tmp/screenshots/screen2-flyover.svg" width="30%" alt="3D Flyover — MapLibre terrain map with live telemetry HUD" />
+  &nbsp;
+  <img src="tmp/screenshots/screen3-export.svg" width="30%" alt="Export — 1080p MP4 export dialog with progress" />
+</p>
+
+<p align="center">
+  <sub>📋 Activity Timeline &nbsp;·&nbsp; 🚁 3D Flyover + Live HUD &nbsp;·&nbsp; 🎬 MP4 Export Dialog</sub>
+</p>
+
+---
+
 Powered by MapLibre GL JS 3D terrain, high-resolution satellite imagery, Mapterhorn & AWS Terrarium DEM tiles, and client-side WebCodecs + Mediabunny MP4 video export.
 
 ## Features
