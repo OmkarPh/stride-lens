@@ -34,6 +34,7 @@ jobs:
       - name: Build PWA for GitHub Pages
         env:
           VITE_BASE: /stride-lens/
+          VITE_GARMIN_PROXY_URL: https://stridelens-strava-auth.stridelens.workers.dev
         run: npm run build
 
       - name: Upload Pages artifact

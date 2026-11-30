@@ -8,7 +8,7 @@ function corsHeaders(env: Env): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 }
 
@@ -69,6 +69,24 @@ export default {
       });
       const data = await res.json();
       return json(data, res.status, env);
+    }
+
+    // Garmin Personal API stateless CORS passthrough for Web/iOS PWA
+    if (url.pathname.startsWith('/garmin/')) {
+      const region = url.searchParams.get('region') === 'cn' ? 'cn' : 'com';
+      const upstreamPath = url.pathname.replace(/^\/garmin/, '');
+      const upstreamSearch = new URLSearchParams(url.searchParams);
+      upstreamSearch.delete('region');
+      const qs = upstreamSearch.toString();
+      const targetUrl = `https://personal.connectapi.garmin.${region}${upstreamPath}${qs ? `?${qs}` : ''}`;
+      const auth = request.headers.get('Authorization');
+      const headers: Record<string, string> = {};
+      if (auth) headers['Authorization'] = auth;
+      const upstreamRes = await fetch(targetUrl, { method: request.method, headers });
+      const resHeaders = new Headers(corsHeaders(env));
+      const ct = upstreamRes.headers.get('Content-Type');
+      if (ct) resHeaders.set('Content-Type', ct);
+      return new Response(upstreamRes.body, { status: upstreamRes.status, headers: resHeaders });
     }
 
     return json({ error: 'Not found' }, 404, env);

@@ -73,9 +73,19 @@ export interface GarminPersonalActivitySummary {
 }
 
 function baseUrl(region?: 'global' | 'cn'): string {
+  const proxy = (import.meta.env.VITE_GARMIN_PROXY_URL as string | undefined)?.trim().replace(/\/+$/, '');
+  if (!Capacitor.isNativePlatform() && proxy) {
+    return `${proxy}/garmin`;
+  }
   return region === 'cn'
     ? 'https://personal.connectapi.garmin.cn'
     : 'https://personal.connectapi.garmin.com';
+}
+
+function appendRegionIfProxy(url: string, region?: 'global' | 'cn'): string {
+  const proxy = (import.meta.env.VITE_GARMIN_PROXY_URL as string | undefined)?.trim();
+  if (Capacitor.isNativePlatform() || !proxy || region !== 'cn') return url;
+  return `${url}${url.includes('?') ? '&' : '?'}region=cn`;
 }
 
 export async function loadGarminPersonalConfig(): Promise<GarminPersonalConfig | null> {
@@ -115,15 +125,19 @@ async function httpJson<T>(
     }
     return { status: res.status, data };
   }
-  const res = await fetch(url, { method, headers });
-  const text = await res.text();
-  let data: unknown = text;
   try {
-    data = JSON.parse(text);
+    const res = await fetch(url, { method, headers });
+    const text = await res.text();
+    let data: unknown = text;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // leave as string
+    }
+    return { status: res.status, data: data as T };
   } catch {
-    // leave as string
+    throw new Error('Browser blocked Garmin API request (CORS). Use the Android app, configure a Garmin CORS proxy, or upload .FIT files in Upload.');
   }
-  return { status: res.status, data: data as T };
 }
 
 async function httpBinary(url: string, headers: Record<string, string>): Promise<{ status: number; buffer: ArrayBuffer }> {
@@ -143,9 +157,13 @@ async function httpBinary(url: string, headers: Record<string, string>): Promise
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return { status: res.status, buffer: bytes.buffer };
   }
-  const res = await fetch(url, { method: 'GET', headers });
-  const buffer = res.ok ? await res.arrayBuffer() : new ArrayBuffer(0);
-  return { status: res.status, buffer };
+  try {
+    const res = await fetch(url, { method: 'GET', headers });
+    const buffer = res.ok ? await res.arrayBuffer() : new ArrayBuffer(0);
+    return { status: res.status, buffer };
+  } catch {
+    throw new Error('Browser blocked Garmin FIT download (CORS). Use the Android app, configure a Garmin CORS proxy, or upload .FIT files in Upload.');
+  }
 }
 
 export async function ensureGarminPersonalToken(): Promise<{ accessToken: string; base: string }> {
@@ -159,7 +177,7 @@ export async function ensureGarminPersonalToken(): Promise<{ accessToken: string
   }
 
   const { status, data } = await httpJson<Record<string, unknown> | string>(
-    `${base}/personalapitoken-service/personal-api/personal-api-key/token`,
+    appendRegionIfProxy(`${base}/personalapitoken-service/personal-api/personal-api-key/token`, cfg.region),
     'POST',
     { Authorization: `ApiKey ${cfg.apiKey}` },
   );
@@ -249,8 +267,12 @@ export function garminPersonalActivityToCandidate(
 }
 
 export async function fetchGarminPersonalActivities(limit = 50): Promise<ParsedActivityCandidate[]> {
+  const cfg = await loadGarminPersonalConfig();
   const { accessToken, base } = await ensureGarminPersonalToken();
-  const url = `${base}/activitylist-service/activities/search/activities?start=0&limit=${limit}`;
+  const url = appendRegionIfProxy(
+    `${base}/activitylist-service/activities/search/activities?start=0&limit=${limit}`,
+    cfg?.region,
+  );
   const { status, data } = await httpJson<GarminPersonalActivitySummary[]>(url, 'GET', {
     Authorization: `Bearer ${accessToken}`,
   });
@@ -271,8 +293,12 @@ export async function fetchGarminPersonalActivityStreams(
   externalId: string,
   fallbackName: string,
 ): Promise<{ rawArrays: RawArrays; thumbnailPoints: [number, number][] }> {
+  const cfg = await loadGarminPersonalConfig();
   const { accessToken, base } = await ensureGarminPersonalToken();
-  const url = `${base}/download-service/files/activity/${encodeURIComponent(externalId)}`;
+  const url = appendRegionIfProxy(
+    `${base}/download-service/files/activity/${encodeURIComponent(externalId)}`,
+    cfg?.region,
+  );
   const { status, buffer } = await httpBinary(url, {
     Authorization: `Bearer ${accessToken}`,
   });
