@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { type StoredVideoMeta, useVideoLibraryStore } from '../../state/videoLibraryStore';
 import type { ActivitySource, ActivitySport, ProviderId, StoredActivity } from '../../core/activity/types';
@@ -109,7 +110,44 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [viewingVideo, setViewingVideo] = useState<StoredVideoMeta | null>(null);
   const [setupProvider, setSetupProvider] = useState<ProviderId | null>(null);
+  const [pwaHelpOpen, setPwaHelpOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
+  const [isStandalone, setIsStandalone] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone === true),
+  );
   const isAndroidHc = isHealthConnectSupportedPlatform();
+  const showAddPwa = !Capacitor.isNativePlatform() && !isStandalone;
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as unknown as { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> });
+    };
+    const onInstalled = () => {
+      setIsStandalone(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleAddPwa = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice.catch(() => ({ outcome: 'dismissed' }));
+      if (choice.outcome === 'accepted') setIsStandalone(true);
+      setInstallPrompt(null);
+      return;
+    }
+    setPwaHelpOpen(true);
+  };
   const videos = useVideoLibraryStore(s => s.videos);
 
   const selectedActivity = useMemo(
@@ -225,6 +263,15 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
           <BrandLogoIcon />
           <span>StrideLens</span>
         </div>
+        {showAddPwa && (
+          <button
+            className="m-pill-btn"
+            data-testid="timeline-add-pwa-btn"
+            onClick={() => { void handleAddPwa(); }}
+          >
+            + Add App
+          </button>
+        )}
       </header>
 
       <div className="m-scroll">
@@ -738,6 +785,25 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
         onNavigate={onNavigate}
         onToast={onToast}
       />
+
+      <BottomSheet
+        open={pwaHelpOpen}
+        onClose={() => setPwaHelpOpen(false)}
+        testId="pwa-install-sheet"
+      >
+        <b style={{ fontSize: 16 }}>Install StrideLens App</b>
+        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
+          Add StrideLens to your Home Screen for full-screen app experience and offline access:
+        </p>
+        <ol style={{ fontSize: 13, lineHeight: 1.6, margin: '4px 0', paddingLeft: 18 }}>
+          <li>On <b>iPhone / iPad Safari</b>, tap the <b>Share (↑)</b> button at the bottom bar.</li>
+          <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+          <li>On <b>Android Chrome</b>, tap <b>⋮ → Install app</b> (or <b>Add to Home screen</b>).</li>
+        </ol>
+        <button className="m-btn-primary" onClick={() => setPwaHelpOpen(false)}>
+          Got it
+        </button>
+      </BottomSheet>
     </>
   );
 }
