@@ -48,6 +48,29 @@ npm run build      # typecheck + production build
 
 *Requires a Chromium-based browser (Chrome, Edge, Brave, Arc) supporting WebCodecs H.264 encode for video export.*
 
+## Running on Mobile (Android Dev)
+
+With an Android device connected via USB (USB debugging enabled):
+
+```sh
+# 1. Build web bundle, sync Capacitor Android project, and compile debug APK
+npm run android:apk
+
+# 2. Install (or update) the debug APK on the connected device
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+
+# 3. Launch the app on the device
+adb shell monkey -p com.stridelens.app -c android.intent.category.LAUNCHER 1
+```
+
+Other useful commands while developing:
+
+```sh
+adb devices             # verify connected device ID
+npm run android:sync    # build web + sync assets to android/ without Gradle build
+npx cap open android    # open android/ in Android Studio
+```
+
 ## Android Beta Release APK (Signed)
 
 Android requires every installable release APK to be signed. Using a consistent release keystore lets friends install updates over previous betas without uninstalling, and avoids debug-certificate warnings.

@@ -4,6 +4,21 @@ import type { RawArrays } from '../core/track/pipeline';
 import { markDuplicates } from '../core/activity/dedup';
 import { buildDefaultZones, DEFAULT_RUNNER_AGE, type HrZoneConfig } from '../core/activity/zones';
 import { prefetchActivitiesInBackground } from '../core/map/prefetchTiles';
+import {
+  clearStravaTokens,
+  fetchStravaActivities,
+  fetchStravaActivityStreams,
+  loadStravaTokens,
+} from '../core/sync/strava';
+import { fetchHealthConnectActivities } from '../core/sync/healthConnect';
+import {
+  clearGarminPersonalAuth,
+  fetchGarminPersonalActivities,
+  fetchGarminPersonalActivityStreams,
+  GarminKeyExpiredError,
+  getGarminKeyExpiryStatus,
+  loadGarminPersonalConfig,
+} from '../core/sync/garminPersonal';
 import type { ThumbnailZoom } from '../ui/mobile/RouteThumbnail';
 import type {
   ParsedActivityCandidate,
@@ -62,10 +77,19 @@ interface ActivitiesState {
   activeActivityId: string | null;
   thumbnailZoom: ThumbnailZoom;
   hrZoneConfig: HrZoneConfig;
+  syncingStrava: boolean;
+  syncingHealthConnect: boolean;
+  syncingGarmin: boolean;
+  garminKeyAlert: 'none' | 'expiring_soon' | 'expired';
+  garminDaysLeft?: number;
 
   restoreActivities: () => Promise<void>;
   addActivities: (candidates: ParsedActivityCandidate[], opts?: { skipDuplicates?: boolean }) => Promise<{ added: StoredActivity[]; skipped: number }>;
   loadActivityStreams: (id: string) => Promise<RawArrays | null>;
+  syncStrava: (opts?: { full?: boolean }) => Promise<{ added: number; skipped: number }>;
+  syncHealthConnect: (opts?: { full?: boolean; promptRouteConsent?: boolean }) => Promise<{ added: number; skipped: number }>;
+  syncGarmin: () => Promise<{ added: number; skipped: number }>;
+  dismissGarminKeyAlert: () => void;
   renameActivity: (id: string, name: string) => Promise<void>;
   removeActivity: (id: string) => Promise<void>;
   clearAllActivities: () => Promise<void>;
@@ -74,6 +98,30 @@ interface ActivitiesState {
   setHrZoneConfig: (cfg: HrZoneConfig) => void;
   setProvider: (id: ProviderId, patch: Partial<ProviderConnection>) => void;
   disconnectProvider: (id: ProviderId) => void;
+}
+
+let hydratingGarmin = false;
+
+async function hydrateMissingGarminStreams(
+  activities: StoredActivity[],
+  loadStreams: (id: string) => Promise<RawArrays | null>,
+) {
+  if (hydratingGarmin) return;
+  const pending = activities.filter(a => a.source === 'garmin' && !a.hasFullStreams && a.externalId);
+  if (pending.length === 0) return;
+  hydratingGarmin = true;
+  try {
+    for (const act of pending) {
+      if (!useActivitiesStore.getState().providers.garmin.connected) break;
+      try {
+        await loadStreams(act.id);
+      } catch (err) {
+        if (err instanceof GarminKeyExpiredError) break;
+      }
+    }
+  } finally {
+    hydratingGarmin = false;
+  }
 }
 
 function sortNewestFirst(list: StoredActivity[]): StoredActivity[] {
@@ -91,6 +139,11 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   activeActivityId: null,
   thumbnailZoom: 'close',
   hrZoneConfig: buildDefaultZones(DEFAULT_RUNNER_AGE),
+  syncingStrava: false,
+  syncingHealthConnect: false,
+  syncingGarmin: false,
+  garminKeyAlert: 'none',
+  garminDaysLeft: undefined,
 
   restoreActivities: async () => {
     try {
@@ -107,14 +160,33 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
         savedZones && Array.isArray(savedZones.zones) && savedZones.zones.length === 5
           ? savedZones
           : buildDefaultZones(DEFAULT_RUNNER_AGE);
+      const providers = savedProviders ? { ...DEFAULT_PROVIDERS, ...savedProviders } : DEFAULT_PROVIDERS;
+      let garminKeyAlert: 'none' | 'expiring_soon' | 'expired' = 'none';
+      let garminDaysLeft: number | undefined;
+      if (providers.garmin.connected) {
+        const cfg = await loadGarminPersonalConfig();
+        const expStatus = getGarminKeyExpiryStatus(cfg);
+        if (expStatus.state === 'expired') {
+          garminKeyAlert = 'expired';
+          garminDaysLeft = 0;
+        } else if (expStatus.state === 'expiring_soon') {
+          garminKeyAlert = 'expiring_soon';
+          garminDaysLeft = expStatus.daysLeft;
+        }
+      }
       set({
         hydrated: true,
         activities: restored,
-        providers: savedProviders ? { ...DEFAULT_PROVIDERS, ...savedProviders } : DEFAULT_PROVIDERS,
+        providers,
         thumbnailZoom,
         hrZoneConfig,
+        garminKeyAlert,
+        garminDaysLeft,
       });
       prefetchActivitiesInBackground(restored);
+      if (providers.garmin.connected) {
+        void hydrateMissingGarminStreams(restored, get().loadActivityStreams);
+      }
     } catch {
       set({ hydrated: true });
     }
@@ -152,11 +224,123 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   loadActivityStreams: async (id) => {
     try {
       const raw = await idbGet<SerializedRawArrays>(`${STREAMS_PREFIX}${id}`);
-      return raw ? deserializeRawArrays(raw) : null;
+      if (raw) return deserializeRawArrays(raw);
     } catch {
-      return null;
+      // fall through to remote fetch if applicable
+    }
+    const act = get().activities.find(a => a.id === id);
+    if (act && act.source === 'strava' && act.externalId) {
+      const fetched = await fetchStravaActivityStreams(act.externalId, act.name, act.startTime);
+      await idbSet(`${STREAMS_PREFIX}${id}`, serializeRawArrays(fetched)).catch(() => {});
+      const next = get().activities.map(a => (a.id === id ? { ...a, hasFullStreams: true } : a));
+      set({ activities: next });
+      await idbSet(ACTIVITIES_KEY, next).catch(() => {});
+      return fetched;
+    }
+      if (act && act.source === 'garmin' && act.externalId) {
+      try {
+        const { rawArrays, thumbnailPoints } = await fetchGarminPersonalActivityStreams(act.externalId, act.name);
+        await idbSet(`${STREAMS_PREFIX}${id}`, serializeRawArrays(rawArrays)).catch(() => {});
+        const updatedAct = { ...act, hasFullStreams: true, thumbnailPoints };
+        const next = get().activities.map(a => (a.id === id ? updatedAct : a));
+        set({ activities: next });
+        await idbSet(ACTIVITIES_KEY, next).catch(() => {});
+        prefetchActivitiesInBackground([updatedAct]);
+        return rawArrays;
+      } catch (err) {
+        if (err instanceof GarminKeyExpiredError) {
+          set({ garminKeyAlert: 'expired', garminDaysLeft: 0 });
+        }
+        throw err;
+      }
+    }
+    return null;
+  },
+
+  syncStrava: async (opts) => {
+    if (get().syncingStrava) return { added: 0, skipped: 0 };
+    set({ syncingStrava: true });
+    try {
+      const prevSync = get().providers.strava.lastSyncAt;
+      const hasStravaActs = get().activities.some(a => a.source === 'strava');
+      const afterEpochSec = !opts?.full && hasStravaActs && prevSync
+        ? Math.max(0, Math.floor(prevSync / 1000) - 3600)
+        : undefined;
+      const candidates = await fetchStravaActivities({ afterEpochSec });
+      const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
+      const tokens = await loadStravaTokens();
+      const stravaCount = get().activities.filter(a => a.source === 'strava').length;
+      get().setProvider('strava', {
+        connected: true,
+        accountName: tokens?.athleteName || get().providers.strava.accountName,
+        lastSyncAt: Date.now(),
+        activityCount: stravaCount,
+      });
+      return { added: added.length, skipped };
+    } finally {
+      set({ syncingStrava: false });
     }
   },
+
+  syncHealthConnect: async (opts) => {
+    if (get().syncingHealthConnect) return { added: 0, skipped: 0 };
+    set({ syncingHealthConnect: true });
+    try {
+      const prevSync = get().providers.samsung.lastSyncAt;
+      const hasHcActs = get().activities.some(a => a.id.startsWith('hc-'));
+      const sinceEpochMs = !opts?.full && hasHcActs && prevSync
+        ? Math.max(0, prevSync - 3600_000)
+        : undefined;
+      const candidates = await fetchHealthConnectActivities({
+        sinceEpochMs,
+        promptRouteConsent: opts?.promptRouteConsent ?? false,
+      });
+      const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
+      const samsungCount = get().activities.filter(a => a.source === 'samsung').length;
+      get().setProvider('samsung', {
+        connected: true,
+        accountName: 'Health Connect',
+        lastSyncAt: Date.now(),
+        activityCount: samsungCount,
+      });
+      return { added: added.length, skipped };
+    } finally {
+      set({ syncingHealthConnect: false });
+    }
+  },
+
+  syncGarmin: async () => {
+    if (get().syncingGarmin) return { added: 0, skipped: 0 };
+    set({ syncingGarmin: true });
+    try {
+      const candidates = await fetchGarminPersonalActivities(50);
+      const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
+      const garminCount = get().activities.filter(a => a.source === 'garmin').length;
+      const cfg = await loadGarminPersonalConfig();
+      const expStatus = getGarminKeyExpiryStatus(cfg);
+      get().setProvider('garmin', {
+        connected: true,
+        accountName: 'Garmin Personal API',
+        lastSyncAt: Date.now(),
+        activityCount: garminCount,
+      });
+      set({
+        garminKeyAlert: expStatus.state === 'ok' ? 'none' : expStatus.state,
+        garminDaysLeft: expStatus.daysLeft,
+      });
+      void hydrateMissingGarminStreams(get().activities, get().loadActivityStreams);
+      return { added: added.length, skipped };
+    } catch (err) {
+      if (err instanceof GarminKeyExpiredError) {
+        set({ garminKeyAlert: 'expired', garminDaysLeft: 0 });
+      }
+      throw err;
+    } finally {
+      set({ syncingGarmin: false });
+    }
+  },
+
+  dismissGarminKeyAlert: () => set({ garminKeyAlert: 'none' }),
 
   renameActivity: async (id, name) => {
     const trimmed = name.trim();
@@ -213,6 +397,12 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   },
 
   disconnectProvider: (id) => {
+    if (id === 'strava') {
+      void clearStravaTokens();
+    } else if (id === 'garmin') {
+      void clearGarminPersonalAuth();
+      set({ garminKeyAlert: 'none', garminDaysLeft: undefined });
+    }
     const next = {
       ...get().providers,
       [id]: { connected: false },

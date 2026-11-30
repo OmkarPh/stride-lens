@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { type StoredVideoMeta, useVideoLibraryStore } from '../../state/videoLibraryStore';
-import type { ActivitySource, ActivitySport, StoredActivity } from '../../core/activity/types';
+import type { ActivitySource, ActivitySport, ProviderId, StoredActivity } from '../../core/activity/types';
+import { isHealthConnectSupportedPlatform } from '../../core/sync/healthConnect';
 import { BottomSheet } from './BottomSheet';
 import { BrandLogoIcon } from './BrandLogoIcon';
+import { ProviderConnectSheet } from './ProviderConnectSheet';
 import { RouteThumbnail } from './RouteThumbnail';
 import { RunDetailView } from './RunDetailView';
 import { VideoPlayerSheet } from './VideoPlayerSheet';
@@ -24,6 +26,7 @@ const PRESETS: Array<{ id: 'all' | '7d' | '28d' | '3m' | '6m' | '1y'; label: str
 interface Props {
   onNavigate: (tab: MobileTab) => void;
   onGenerateFlyover: (activity: StoredActivity) => void;
+  onToast: (msg: string) => void;
 }
 
 function formatDuration(sec: number): string {
@@ -71,12 +74,23 @@ function sourceLabel(source: ActivitySource): string {
   }
 }
 
-export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
+export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const activities = useActivitiesStore(s => s.activities);
   const providers = useActivitiesStore(s => s.providers);
   const thumbnailZoom = useActivitiesStore(s => s.thumbnailZoom);
   const renameActivity = useActivitiesStore(s => s.renameActivity);
   const removeActivity = useActivitiesStore(s => s.removeActivity);
+  const syncingStrava = useActivitiesStore(s => s.syncingStrava);
+  const syncStrava = useActivitiesStore(s => s.syncStrava);
+  const syncingHealthConnect = useActivitiesStore(s => s.syncingHealthConnect);
+  const syncHealthConnect = useActivitiesStore(s => s.syncHealthConnect);
+  const syncingGarmin = useActivitiesStore(s => s.syncingGarmin);
+  const syncGarmin = useActivitiesStore(s => s.syncGarmin);
+  const canSyncAny =
+    providers.strava.connected ||
+    providers.garmin.connected ||
+    (providers.samsung.connected && isHealthConnectSupportedPlatform());
+  const isSyncing = syncingStrava || syncingHealthConnect || syncingGarmin;
 
   const anyConnected = providers.strava.connected || providers.samsung.connected || providers.garmin.connected;
   const showEmpty = activities.length === 0 && !anyConnected;
@@ -93,6 +107,8 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [viewingVideo, setViewingVideo] = useState<StoredVideoMeta | null>(null);
+  const [setupProvider, setSetupProvider] = useState<ProviderId | null>(null);
+  const isAndroidHc = isHealthConnectSupportedPlatform();
   const videos = useVideoLibraryStore(s => s.videos);
 
   const selectedActivity = useMemo(
@@ -216,12 +232,19 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
             <div className="m-empty-icon">🔗</div>
             <h3>Connect a Fitness Provider</h3>
             <p>
-              Sync all your runs automatically from <b>Strava, Samsung Health, or Garmin</b> to view your timeline and generate 3D flyovers.
+              Sync your runs directly from <b>Garmin, {isAndroidHc ? 'Health Connect' : 'Samsung Health'}, or Strava</b> to view your timeline and generate 3D flyovers.
             </p>
-            <button className="m-btn-primary" onClick={() => onNavigate('settings')}>
-              <span>Link Account in Settings</span>
-              <span>→</span>
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+              <button className="m-btn-outline" data-testid="empty-connect-garmin" onClick={() => setSetupProvider('garmin')}>
+                <span>Connect Garmin</span>
+              </button>
+              <button className="m-btn-outline" data-testid="empty-connect-samsung" onClick={() => setSetupProvider('samsung')}>
+                <span>{isAndroidHc ? 'Connect Health Connect' : 'Enable Samsung Health'}</span>
+              </button>
+              <button className="m-btn-outline" data-testid="empty-connect-strava" onClick={() => setSetupProvider('strava')}>
+                <span>Connect Strava</span>
+              </button>
+            </div>
             <button className="m-btn-ghost" onClick={() => onNavigate('upload')}>
               Or upload files manually
             </button>
@@ -231,11 +254,67 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
             <div className="m-empty-icon">🏃</div>
             <h3>No Activities Imported Yet</h3>
             <p>
-              Your accounts are ready. Import a Samsung Health ZIP, Garmin FIT, or GPX file to populate your timeline.
+              Connected accounts sync automatically, or you can connect another provider below.
             </p>
-            <button className="m-btn-primary" onClick={() => onNavigate('upload')}>
-              <span>Upload Workout Files</span>
-              <span>→</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+              {([
+                { id: 'garmin', label: 'Garmin', connectLabel: 'Connect Garmin' },
+                {
+                  id: 'samsung',
+                  label: isAndroidHc ? 'Health Connect' : 'Samsung Health',
+                  connectLabel: isAndroidHc ? 'Connect Health Connect' : 'Enable Samsung Health',
+                },
+                { id: 'strava', label: 'Strava', connectLabel: 'Connect Strava' },
+              ] as const).map(p => {
+                const isConnected = providers[p.id].connected;
+                if (isConnected) {
+                  return (
+                    <div
+                      key={p.id}
+                      data-testid={`no-runs-status-${p.id}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '10px 14px',
+                        borderRadius: 12,
+                        border: '1px solid rgba(46, 212, 122, 0.35)',
+                        background: 'rgba(46, 212, 122, 0.08)',
+                        fontSize: 13,
+                        fontWeight: 600,
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <span
+                          aria-hidden
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: '#2ed47a',
+                            boxShadow: '0 0 6px rgba(46, 212, 122, 0.7)',
+                          }}
+                        />
+                        {p.label}
+                      </span>
+                      <span style={{ fontSize: 12, color: '#2ed47a', fontWeight: 700 }}>Connected</span>
+                    </div>
+                  );
+                }
+                return (
+                  <button
+                    key={p.id}
+                    className="m-btn-outline"
+                    data-testid={`no-runs-connect-${p.id}`}
+                    onClick={() => setSetupProvider(p.id)}
+                  >
+                    <span>{p.connectLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button className="m-btn-ghost" onClick={() => onNavigate('upload')}>
+              Upload workout files manually
             </button>
           </div>
         ) : (
@@ -269,6 +348,22 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
                     <line x1="3" y1="10" x2="21" y2="10" />
                   </svg>
                 </button>
+                {canSyncAny && (
+                  <button
+                    className="m-pill-btn"
+                    data-testid="timeline-sync-btn"
+                    disabled={isSyncing}
+                    onClick={() => {
+                      if (providers.strava.connected) void syncStrava().catch(() => {});
+                      if (providers.garmin.connected) void syncGarmin().catch(() => {});
+                      if (providers.samsung.connected && isHealthConnectSupportedPlatform()) {
+                        void syncHealthConnect({ promptRouteConsent: true }).catch(() => {});
+                      }
+                    }}
+                  >
+                    {isSyncing ? 'Syncing…' : '↻ Sync'}
+                  </button>
+                )}
                 <button className="m-pill-btn" onClick={() => onNavigate('upload')}>
                   + Import
                 </button>
@@ -625,6 +720,13 @@ export function TimelineTab({ onNavigate, onGenerateFlyover }: Props) {
           </div>
         )}
       </BottomSheet>
+
+      <ProviderConnectSheet
+        provider={setupProvider}
+        onClose={() => setSetupProvider(null)}
+        onNavigate={onNavigate}
+        onToast={onToast}
+      />
     </>
   );
 }

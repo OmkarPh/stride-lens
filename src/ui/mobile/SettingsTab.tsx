@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ProviderId } from '../../core/activity/types';
+import { isHealthConnectSupportedPlatform } from '../../core/sync/healthConnect';
 import { buildDefaultZones, DEFAULT_RUNNER_AGE, type HrZoneConfig } from '../../core/activity/zones';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useVideoLibraryStore } from '../../state/videoLibraryStore';
@@ -8,22 +9,23 @@ import { DEFAULT_LAYOUT } from '../../core/overlays/schema';
 import { getDiagnosticStats, recordAction, shareDiagnosticReport } from '../../core/diagnostics/logger';
 import { BottomSheet } from './BottomSheet';
 import { DevDiagnosticsSheet } from './DevDiagnosticsSheet';
+import { ProviderConnectSheet } from './ProviderConnectSheet';
 import { SavedVideosSheet } from './SavedVideosSheet';
 import type { MobileTab } from './TimelineTab';
 
 interface Props {
   onNavigate: (tab: MobileTab) => void;
   onToast: (msg: string) => void;
+  openGarminSetupSignal?: number;
 }
 
-export function SettingsTab({ onNavigate, onToast }: Props) {
+export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Props) {
   const theme = useStore(s => s.theme);
   const setTheme = useStore(s => s.setTheme);
   const settings = useStore(s => s.settings);
   const setSettings = useStore(s => s.setSettings);
   const setLayout = useStore(s => s.setLayout);
   const providers = useActivitiesStore(s => s.providers);
-  const setProvider = useActivitiesStore(s => s.setProvider);
   const disconnectProvider = useActivitiesStore(s => s.disconnectProvider);
   const thumbnailZoom = useActivitiesStore(s => s.thumbnailZoom);
   const setThumbnailZoom = useActivitiesStore(s => s.setThumbnailZoom);
@@ -46,6 +48,19 @@ export function SettingsTab({ onNavigate, onToast }: Props) {
   const [reportNote, setReportNote] = useState('');
   const [devOpen, setDevOpen] = useState(false);
   const [devTaps, setDevTaps] = useState(0);
+  const syncingStrava = useActivitiesStore(s => s.syncingStrava);
+  const syncStrava = useActivitiesStore(s => s.syncStrava);
+  const syncingHealthConnect = useActivitiesStore(s => s.syncingHealthConnect);
+  const syncHealthConnect = useActivitiesStore(s => s.syncHealthConnect);
+  const syncingGarmin = useActivitiesStore(s => s.syncingGarmin);
+  const syncGarmin = useActivitiesStore(s => s.syncGarmin);
+  const isAndroidHc = isHealthConnectSupportedPlatform();
+
+  useEffect(() => {
+    if (openGarminSetupSignal && openGarminSetupSignal > 0) {
+      setSetupProvider('garmin');
+    }
+  }, [openGarminSetupSignal]);
 
   const isDark = theme === 'dark' || (theme === 'system'
     && typeof document !== 'undefined'
@@ -57,12 +72,6 @@ export function SettingsTab({ onNavigate, onToast }: Props) {
     } else {
       setSetupProvider(id);
     }
-  };
-
-  const confirmProviderConnect = (id: ProviderId) => {
-    setProvider(id, { connected: true, lastSyncAt: Date.now() });
-    setSetupProvider(null);
-    onToast(`${id.charAt(0).toUpperCase() + id.slice(1)} connected!`);
   };
 
   return (
@@ -82,41 +91,94 @@ export function SettingsTab({ onNavigate, onToast }: Props) {
               <b>Strava</b>
               <p>OAuth 2.0 auto-sync for runs & streams</p>
             </div>
-            <button
-              className={`m-btn-connect ${providers.strava.connected ? 'connected' : 'unconnected'}`}
-              data-testid="connect-strava"
-              onClick={() => handleProviderTap('strava')}
-            >
-              {providers.strava.connected ? 'Connected ✓' : 'Connect'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              {providers.strava.connected && (
+                <button
+                  className="m-pill-btn"
+                  disabled={syncingStrava}
+                  onClick={() => {
+                    void syncStrava().then(({ added }) => {
+                      onToast(added > 0 ? `Synced ${added} new Strava ${added === 1 ? 'run' : 'runs'}` : 'Strava is up to date');
+                    }).catch((err: Error) => onToast(err.message));
+                  }}
+                >
+                  {syncingStrava ? 'Syncing…' : 'Sync'}
+                </button>
+              )}
+              <button
+                className={`m-btn-connect ${providers.strava.connected ? 'connected' : 'unconnected'}`}
+                data-testid="connect-strava"
+                onClick={() => handleProviderTap('strava')}
+              >
+                {providers.strava.connected ? 'Connected ✓' : 'Connect'}
+              </button>
+            </div>
           </div>
 
           <div className="m-settings-item">
             <div className="m-settings-info">
-              <b>Samsung Health</b>
-              <p>Health Connect or personal data ZIP export</p>
+              <b>{isAndroidHc ? 'Health Connect' : 'Samsung Health'}</b>
+              <p>{isAndroidHc ? 'Samsung Health & phone runs (on-device)' : 'Health Connect (Android) or ZIP export'}</p>
             </div>
-            <button
-              className={`m-btn-connect ${providers.samsung.connected ? 'connected' : 'unconnected'}`}
-              data-testid="connect-samsung"
-              onClick={() => handleProviderTap('samsung')}
-            >
-              {providers.samsung.connected ? 'Connected ✓' : 'Connect'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              {providers.samsung.connected && isAndroidHc && (
+                <button
+                  className="m-pill-btn"
+                  disabled={syncingHealthConnect}
+                  onClick={() => {
+                    void syncHealthConnect({ promptRouteConsent: true }).then(({ added }) => {
+                      onToast(added > 0 ? `Synced ${added} new ${added === 1 ? 'run' : 'runs'}` : 'Health Connect is up to date');
+                    }).catch((err: Error) => onToast(err.message));
+                  }}
+                >
+                  {syncingHealthConnect ? 'Syncing…' : 'Sync'}
+                </button>
+              )}
+              <button
+                className={`m-btn-connect ${providers.samsung.connected ? 'connected' : 'unconnected'}`}
+                data-testid="connect-samsung"
+                onClick={() => handleProviderTap('samsung')}
+              >
+                {providers.samsung.connected ? 'Connected ✓' : 'Connect'}
+              </button>
+            </div>
           </div>
 
           <div className="m-settings-item">
             <div className="m-settings-info">
               <b>Garmin Connect</b>
-              <p>Official Developer Program Free Tier</p>
+              <p>Personal API Key sync (or .FIT upload)</p>
             </div>
-            <button
-              className={`m-btn-connect ${providers.garmin.connected ? 'connected' : 'unconnected'}`}
-              data-testid="connect-garmin"
-              onClick={() => handleProviderTap('garmin')}
-            >
-              {providers.garmin.connected ? 'Connected ✓' : 'Connect'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              {providers.garmin.connected && (
+                <>
+                  <button
+                    className="m-pill-btn"
+                    onClick={() => setSetupProvider('garmin')}
+                  >
+                    Edit Key
+                  </button>
+                  <button
+                    className="m-pill-btn"
+                    disabled={syncingGarmin}
+                    onClick={() => {
+                      void syncGarmin().then(({ added }) => {
+                        onToast(added > 0 ? `Synced ${added} new Garmin ${added === 1 ? 'run' : 'runs'}` : 'Garmin is up to date');
+                      }).catch((err: Error) => onToast(err.message));
+                    }}
+                  >
+                    {syncingGarmin ? 'Syncing…' : 'Sync'}
+                  </button>
+                </>
+              )}
+              <button
+                className={`m-btn-connect ${providers.garmin.connected ? 'connected' : 'unconnected'}`}
+                data-testid="connect-garmin"
+                onClick={() => handleProviderTap('garmin')}
+              >
+                {providers.garmin.connected ? 'Connected ✓' : 'Connect'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -156,9 +218,55 @@ export function SettingsTab({ onNavigate, onToast }: Props) {
           <div className="m-settings-item">
             <div className="m-settings-info">
               <b>Default Video Length</b>
-              <p>Standard social media length</p>
+              <p>Standard social media length (10–90 s)</p>
             </div>
-            <span style={{ fontWeight: 700, fontSize: 13 }}>{settings.durationS} s</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="m-pill-btn"
+                aria-label="Decrease default video length"
+                style={{ width: 30, padding: 0, justifyContent: 'center' }}
+                disabled={settings.durationS <= 10}
+                onClick={() => setSettings({ durationS: Math.max(10, settings.durationS - 1) })}
+              >
+                −
+              </button>
+              <input
+                type="number"
+                min={10}
+                max={90}
+                aria-label="Default video length in seconds"
+                data-testid="settings-default-duration-input"
+                value={settings.durationS}
+                onChange={e => {
+                  const val = Math.round(Number(e.target.value));
+                  if (!Number.isFinite(val)) return;
+                  setSettings({ durationS: Math.min(90, Math.max(10, val)) });
+                }}
+                style={{
+                  width: 48,
+                  height: 30,
+                  textAlign: 'center',
+                  borderRadius: 8,
+                  border: '1px solid var(--line)',
+                  background: 'var(--panel-2)',
+                  color: 'var(--text)',
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              />
+              <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>s</span>
+              <button
+                type="button"
+                className="m-pill-btn"
+                aria-label="Increase default video length"
+                style={{ width: 30, padding: 0, justifyContent: 'center' }}
+                disabled={settings.durationS >= 90}
+                onClick={() => setSettings({ durationS: Math.min(90, settings.durationS + 1) })}
+              >
+                +
+              </button>
+            </div>
           </div>
 
           <div className="m-settings-item">
@@ -477,41 +585,12 @@ export function SettingsTab({ onNavigate, onToast }: Props) {
         </div>
       </BottomSheet>
 
-      <BottomSheet
-        open={Boolean(setupProvider)}
+      <ProviderConnectSheet
+        provider={setupProvider}
         onClose={() => setSetupProvider(null)}
-        testId="provider-setup-sheet"
-      >
-        <b style={{ fontSize: 16 }}>
-          {setupProvider === 'strava' && 'Connect Strava'}
-          {setupProvider === 'samsung' && 'Connect Samsung Health'}
-          {setupProvider === 'garmin' && 'Connect Garmin Connect'}
-        </b>
-        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
-          {setupProvider === 'strava' && 'Authorizes read-only access to your Strava activities and GPS streams via OAuth 2.0.'}
-          {setupProvider === 'samsung' && 'Samsung Health has no cloud web API. Mark Samsung Health enabled and import your "Download personal data" ZIP or GPX files directly in the Upload tab.'}
-          {setupProvider === 'garmin' && 'Uses the Garmin Connect Developer Program Free Starter Tier OAuth 2.0 flow (or import .FIT / .ZIP files directly).'}
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-          <button className="m-btn-primary" onClick={() => setupProvider && confirmProviderConnect(setupProvider)}>
-            {setupProvider === 'samsung' ? 'Enable & Go to Upload' : 'Connect Account'}
-          </button>
-          {setupProvider === 'samsung' && (
-            <button
-              className="m-btn-outline"
-              onClick={() => {
-                confirmProviderConnect('samsung');
-                onNavigate('upload');
-              }}
-            >
-              Open Samsung ZIP Importer
-            </button>
-          )}
-          <button className="m-btn-ghost" onClick={() => setSetupProvider(null)}>
-            Cancel
-          </button>
-        </div>
-      </BottomSheet>
+        onNavigate={onNavigate}
+        onToast={onToast}
+      />
 
       <BottomSheet
         open={zonesOpen}

@@ -1,0 +1,11 @@
+name = "stridelens-strava-auth"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Optional: comma-separated allowed origins for CORS, or "*" for hobby/local dev
+ALLOWED_ORIGIN = "*"
+
+# Required secrets (set via `npx wrangler secret put STRAVA_CLIENT_ID` & `STRAVA_CLIENT_SECRET`):
+# STRAVA_CLIENT_ID
+# STRAVA_CLIENT_SECRET

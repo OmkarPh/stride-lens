@@ -1,10 +1,16 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import type { StoredActivity } from '../../core/activity/types';
+import { exchangeStravaCode } from '../../core/sync/strava';
+import { isHealthConnectSupportedPlatform } from '../../core/sync/healthConnect';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useVideoLibraryStore } from '../../state/videoLibraryStore';
 import { useStore } from '../../state/store';
 import { recordAction } from '../../core/diagnostics/logger';
 import { ExportDialog } from '../ExportDialog';
+import { BottomSheet } from './BottomSheet';
 import { FlyoverTab } from './FlyoverTab';
 import { SettingsTab } from './SettingsTab';
 import { SplashOverlay } from './SplashOverlay';
@@ -49,6 +55,7 @@ export function MobileShell() {
   const [tab, setTabState] = useState<MobileTab>('timeline');
   const [exportOpen, setExportOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [openGarminSetupSignal, setOpenGarminSetupSignal] = useState(0);
 
   const setTab = (next: MobileTab) => {
     setTabState(next);
@@ -61,28 +68,112 @@ export function MobileShell() {
   const restoreVideos = useVideoLibraryStore(s => s.restoreVideos);
   const loadActivityStreams = useActivitiesStore(s => s.loadActivityStreams);
   const setActiveActivityId = useActivitiesStore(s => s.setActiveActivityId);
+  const hydrated = useActivitiesStore(s => s.hydrated);
+  const stravaConnected = useActivitiesStore(s => s.providers.strava.connected);
+  const stravaLastSyncAt = useActivitiesStore(s => s.providers.strava.lastSyncAt);
+  const syncStrava = useActivitiesStore(s => s.syncStrava);
+  const samsungConnected = useActivitiesStore(s => s.providers.samsung.connected);
+  const samsungLastSyncAt = useActivitiesStore(s => s.providers.samsung.lastSyncAt);
+  const syncHealthConnect = useActivitiesStore(s => s.syncHealthConnect);
+  const garminConnected = useActivitiesStore(s => s.providers.garmin.connected);
+  const garminLastSyncAt = useActivitiesStore(s => s.providers.garmin.lastSyncAt);
+  const syncGarmin = useActivitiesStore(s => s.syncGarmin);
+  const garminKeyAlert = useActivitiesStore(s => s.garminKeyAlert);
+  const garminDaysLeft = useActivitiesStore(s => s.garminDaysLeft);
+  const dismissGarminKeyAlert = useActivitiesStore(s => s.dismissGarminKeyAlert);
+  const autoSyncedRef = useRef(false);
 
   useEffect(() => {
     restoreActivities();
     restoreVideos();
   }, [restoreActivities, restoreVideos]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast(cur => (cur === msg ? null : cur));
     }, 3000);
-  };
+  }, []);
+
+  const handleStravaCode = useCallback(async (code: string) => {
+    try {
+      showToast('Connecting Strava…');
+      await exchangeStravaCode(code);
+      const { added } = await syncStrava({ full: true });
+      showToast(added > 0 ? `Strava connected! Synced ${added} runs.` : 'Strava connected!');
+    } catch (err) {
+      showToast((err as Error).message || 'Strava connection failed.');
+    }
+  }, [showToast, syncStrava]);
+
+  // Handle Web OAuth redirect (?code=...) and Android deep link (stridelens://oauth/strava?code=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (code && (!state || state === 'web' || state === 'android')) {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+      void handleStravaCode(code);
+    }
+
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (!url.startsWith('stridelens://oauth/strava')) return;
+      void Browser.close().catch(() => {});
+      const parsed = new URL(url);
+      const deepCode = parsed.searchParams.get('code');
+      const err = parsed.searchParams.get('error');
+      if (err) {
+        showToast(`Strava authorization cancelled (${err}).`);
+        return;
+      }
+      if (deepCode) void handleStravaCode(deepCode);
+    }).then(h => {
+      handle = h;
+    });
+    return () => {
+      void handle?.remove();
+    };
+  }, [handleStravaCode, showToast]);
+
+  // Background incremental sync on app open when providers are connected (>5 min since last sync)
+  useEffect(() => {
+    if (!hydrated || autoSyncedRef.current) return;
+    if (!stravaConnected && !garminConnected && !(samsungConnected && isHealthConnectSupportedPlatform())) return;
+    autoSyncedRef.current = true;
+    const now = Date.now();
+    if (stravaConnected && (!stravaLastSyncAt || now - stravaLastSyncAt > 5 * 60 * 1000)) {
+      void syncStrava().then(({ added }) => {
+        if (added > 0) showToast(`Synced ${added} new Strava ${added === 1 ? 'run' : 'runs'}`);
+      }).catch(() => {});
+    }
+    if (garminConnected && (!garminLastSyncAt || now - garminLastSyncAt > 5 * 60 * 1000)) {
+      void syncGarmin().then(({ added }) => {
+        if (added > 0) showToast(`Synced ${added} new Garmin ${added === 1 ? 'run' : 'runs'}`);
+      }).catch(() => {});
+    }
+    if (samsungConnected && isHealthConnectSupportedPlatform() && (!samsungLastSyncAt || now - samsungLastSyncAt > 5 * 60 * 1000)) {
+      void syncHealthConnect().then(({ added }) => {
+        if (added > 0) showToast(`Synced ${added} new Health Connect ${added === 1 ? 'run' : 'runs'}`);
+      }).catch(() => {});
+    }
+  }, [hydrated, stravaConnected, stravaLastSyncAt, syncStrava, garminConnected, garminLastSyncAt, syncGarmin, samsungConnected, samsungLastSyncAt, syncHealthConnect, showToast]);
 
   const handleGenerateFlyover = async (activity: StoredActivity) => {
-    const streams = await loadActivityStreams(activity.id);
-    if (!streams) {
-      showToast('No GPS stream cached for this activity.');
-      return;
+    try {
+      const streams = await loadActivityStreams(activity.id);
+      if (!streams) {
+        showToast('No GPS stream cached for this activity.');
+        return;
+      }
+      setActiveActivityId(activity.id);
+      setTab('flyover');
+      await loadRawArrays(activity.name, streams);
+    } catch (err) {
+      showToast((err as Error).message || 'Could not load GPS stream.');
     }
-    setActiveActivityId(activity.id);
-    setTab('flyover');
-    await loadRawArrays(activity.name, streams);
   };
 
   return (
@@ -93,7 +184,7 @@ export function MobileShell() {
       <main className="m-viewport" key={tab}>
         <TabErrorBoundary tabKey={tab}>
           {tab === 'timeline' && (
-            <TimelineTab onNavigate={setTab} onGenerateFlyover={handleGenerateFlyover} />
+            <TimelineTab onNavigate={setTab} onGenerateFlyover={handleGenerateFlyover} onToast={showToast} />
           )}
           {tab === 'flyover' && (
             <FlyoverTab onNavigate={setTab} onOpenExport={() => setExportOpen(true)} />
@@ -102,7 +193,11 @@ export function MobileShell() {
             <UploadTab onNavigate={setTab} onToast={showToast} />
           )}
           {tab === 'settings' && (
-            <SettingsTab onNavigate={setTab} onToast={showToast} />
+            <SettingsTab
+              onNavigate={setTab}
+              onToast={showToast}
+              openGarminSetupSignal={openGarminSetupSignal}
+            />
           )}
         </TabErrorBoundary>
       </main>
@@ -153,6 +248,39 @@ export function MobileShell() {
       </nav>
 
       {exportOpen && timeline && <ExportDialog onClose={() => { recordAction('export:close'); setExportOpen(false); }} />}
+
+      <BottomSheet
+        open={garminKeyAlert !== 'none'}
+        onClose={dismissGarminKeyAlert}
+        testId="garmin-key-alert-sheet"
+      >
+        <b style={{ fontSize: 16, color: garminKeyAlert === 'expired' ? '#ff7a7a' : 'var(--accent)' }}>
+          {garminKeyAlert === 'expired'
+            ? '⚠️ Garmin API Key Expired'
+            : `⏳ Garmin API Key Expiring in ${garminDaysLeft ?? 0} Day${garminDaysLeft === 1 ? '' : 's'}`}
+        </b>
+        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
+          {garminKeyAlert === 'expired'
+            ? 'Your Garmin Personal API Key has expired or been revoked. Generate a new key in Garmin Connect and update it to resume syncing.'
+            : 'Your Garmin Personal API Key is nearing its expiry date. Generate a fresh key in Garmin Connect and update it anytime in Settings.'}
+        </p>
+        <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+          <button className="m-btn-outline" style={{ flex: 1 }} onClick={dismissGarminKeyAlert}>
+            Later
+          </button>
+          <button
+            className="m-btn-primary"
+            style={{ flex: 1 }}
+            onClick={() => {
+              dismissGarminKeyAlert();
+              setTab('settings');
+              setOpenGarminSetupSignal(s => s + 1);
+            }}
+          >
+            Update Key
+          </button>
+        </div>
+      </BottomSheet>
     </div>
   );
 }
