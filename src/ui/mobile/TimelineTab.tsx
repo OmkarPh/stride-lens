@@ -121,6 +121,27 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const showAddPwa = !Capacitor.isNativePlatform() && !isStandalone;
 
   useEffect(() => {
+    if (!showAddPwa) return;
+    const isPhoneBrowser = /Android|iPhone|iPod/i.test(navigator.userAgent);
+    if (!isPhoneBrowser) return;
+    const seenKey = 'stridelens:install_prompt_seen';
+    try {
+      if (localStorage.getItem(seenKey)) return;
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPwaHelpOpen(true);
+      try {
+        localStorage.setItem(seenKey, '1');
+      } catch {
+        // ignore storage errors
+      }
+    }, 1600);
+    return () => clearTimeout(timer);
+  }, [showAddPwa]);
+
+  useEffect(() => {
     if (Capacitor.isNativePlatform()) return;
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
