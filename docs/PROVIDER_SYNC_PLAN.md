@@ -113,14 +113,12 @@ Strava's `POST https://www.strava.com/oauth/token` requires `client_secret` for 
 
 ---
 
-## 3. Recommended Implementation Order in StrideLens
+## 3. Current Implementation Status
 
-1. **Milestone 1 — Strava OAuth + Auto-Sync (Web & Android):**
-   - Add `src/core/sync/strava.ts` (OAuth URL builder, polyline decoder, `StoredActivity` + `RawArrays` mappers, 6h token refresh, rate-limit-aware sync).
-   - Add `worker/strava-auth/` (minimal Cloudflare Worker for `/exchange` and `/refresh`).
-   - Wire `SettingsTab.tsx` "Connect Strava" button + `TimelineTab.tsx` pull-to-refresh / auto-sync on app open.
-2. **Milestone 2 — Android Health Connect Plugin (Samsung Health / Pixel / WearOS):**
-   - Add `HealthConnectPlugin.kt` in `android/` + `src/core/sync/healthConnect.ts` wrapper.
-   - Wire `SettingsTab.tsx` "Connect Samsung Health" on Android to use Health Connect directly (keeping ZIP import as fallback).
-3. **Milestone 3 — Garmin Connect Backend + Webhook Sync (Once Garmin Developer Portal approves Business Starter):**
-   - Add Garmin PKCE client + backend webhook receiver reusing our existing `.fit` parser.
+1. **Garmin Personal API Key — Implemented & Active (`src/core/sync/garminPersonal.ts`):**
+   - Pulls activity summaries + `.FIT`/`.ZIP` streams via `personal.connectapi.garmin.com` (native `CapacitorHttp` on Android; Cloudflare Worker `/garmin/*` CORS passthrough on Web/iOS PWA).
+   - Includes background `.FIT` thumbnail/tile hydration (`hydrateMissingGarminStreams`) and `401`/`403` key-expiry prompts.
+2. **Strava OAuth + Cloudflare Worker — Implemented (`SHOW_EXTRA_PROVIDERS = false`):**
+   - Complete client + `worker/strava-auth/` proxy implemented; hidden in UI because Strava requires a paid Strava subscription on the developer account.
+3. **Android Health Connect — Implemented (`SHOW_EXTRA_PROVIDERS = false`):**
+   - `HealthConnectPlugin.kt` + `src/core/sync/healthConnect.ts` implemented; hidden in UI because Samsung Health does not backfill history or write `ExerciseRoute` GPS tracks to Health Connect.

@@ -368,6 +368,35 @@ Device exports such as `20260802_171348.gpx` or generic track names become
   1. **Origin-shifted Float32 VBO coordinates (`coords[0]`):** Raw Mercator coordinates (`~0.7`) lose precision in `Float32` WebGL buffers, causing 3–6 m vertex snapping during camera motion. `buildStaticVertices()` subtracts `this.origin = coords[0]` in `Float64` before packing the `Float32Array`, and `render()` shifts column 3 (`m[12..15]`) of `options.defaultProjectionData.mainMatrix` in `Float64` on the CPU into `this.shiftedMatrix`, giving ~1000× more vertex precision without dynamic `bufferSubData` uploads.
   2. **1-pixel `smoothstep` edge anti-aliasing in `FRAG_SRC`:** `VERT_SRC` passes `v_side` (`-1..+1`) and `u_widthPx` (`mediump float` in both shaders so GLSL ES 1.00 precision matches across desktop and mobile GPUs). `FRAG_SRC` computes `distFromEdgePx = (1.0 - abs(v_side)) * (u_widthPx * 0.5)` and `smoothstep(0.0, 1.0, distFromEdgePx)` with premultiplied alpha (`gl.ONE, gl.ONE_MINUS_SRC_ALPHA`), eliminating diagonal stair-step shimmer.
 
+<a id="d30"></a>
+## D30. Fitness Provider Auto-Sync (Garmin Personal API, Health Connect, Strava OAuth)
+
+- **Garmin Personal API Key (`src/core/sync/garminPersonal.ts`):**
+  - Uses Garmin's free self-serve Personal Tier (`personal.connectapi.garmin.com` / `.cn`): exchanges `Authorization: ApiKey <key>` at `/personalapitoken-service/personal-api/personal-api-key/token` for a 24h JWT bearer token (with `decodeJwtExpMs` caching).
+  - Lists activities via `/activitylist-service/activities/search/activities` and lazy-downloads `.FIT` / `.ZIP` streams via `/download-service/files/activity/{id}` into `parseFitBuffer()`.
+  - `hydrateMissingGarminStreams()` sequentially hydrates missing `.FIT` thumbnails & map tiles in the background right after sync and on app restore.
+  - Detects key expiration via `401`/`403` (`GarminKeyExpiredError`) and surfaces an **Update Key** prompt + **Edit Key** button in Settings.
+  - On Android APK, requests run through native `CapacitorHttp` (bypassing WebView CORS); on Web/iOS PWA, requests route through `VITE_GARMIN_PROXY_URL` (`/garmin/*` stateless CORS passthrough on Cloudflare Worker `stridelens-strava-auth.stridelens.workers.dev`).
+- **Android Health Connect (`HealthConnectPlugin.kt` + `src/core/sync/healthConnect.ts`):**
+  - Uses `androidx.health.connect:connect-client:1.1.0` (`minSdkVersion = 26`) to read `ExerciseSessionRecord`, `ExerciseRoute` (with `ExerciseRouteRequestContract`), `HeartRateRecord`, and `DistanceRecord`.
+  - Note: Samsung Health itself does not backfill history or write `ExerciseRoute` GPS tracks to Health Connect, so Health Connect + Strava are currently gated behind `SHOW_EXTRA_PROVIDERS = false` in `src/core/sync/featureFlags.ts` for the initial Garmin-focused release.
+- **Strava API v3 (`src/core/sync/strava.ts` + `worker/strava-auth/`):**
+  - Implemented full OAuth 2.0 flow, Cloudflare Worker `/strava/exchange`, `/strava/refresh`, `/strava/callback` (`stridelens://oauth/strava` Android deep link), polyline thumbnails, and lazy stream hydration. Hidden behind `SHOW_EXTRA_PROVIDERS = false` until a paid Strava developer subscription is active.
+
+<a id="d31"></a>
+## D31. GitHub Pages PWA Distribution, Signed Release APK & First-Visit Install UX
+
+- **GitHub Pages PWA (`.github/workflows/deploy-pwa.yml`):**
+  - Builds with `VITE_BASE=/stride-lens/` and `VITE_GARMIN_PROXY_URL=https://stridelens-strava-auth.stridelens.workers.dev` on every push to `master`, serving at `https://omkarph.github.io/stride-lens/`.
+  - `vite.config.ts` uses `process.env.VITE_BASE || '/'`, and `index.html` + `public/manifest.json` use relative `./` paths so both `/` (Android/local) and `/stride-lens/` (GitHub Pages) resolve cleanly.
+- **Web-Only `+ Get App` & First-Visit Install Sheet (`TimelineTab.tsx`):**
+  - Shown only when `!Capacitor.isNativePlatform() && !isStandalone`. Auto-opens once on first phone browser visit (`stridelens:install_prompt_seen`), providing iPhone Safari PWA steps, Android Release APK link + Play Protect `More details → Install anyway` steps, and `beforeinstallprompt` Web PWA install.
+- **Android Release Signing:**
+  - Dedicated per-app release keystore (`android/stridelens-release.keystore`, alias `stridelens`, gitignored) + `android/keystore.properties`, wired to `npm run android:release` and `.github/workflows/release-apk.yml`.
+- **Default Social Video Length:**
+  - Default `durationS` updated to `29 s` in `src/state/store.ts` and made editable (`10–90 s`) in `SettingsTab.tsx`.
+
+
 
 
 
