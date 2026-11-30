@@ -15,9 +15,12 @@ attribute float a_side;
 
 uniform mat4 u_matrix;
 uniform vec2 u_viewport;
-uniform float u_widthPx;
+uniform mediump float u_widthPx;
+
+varying mediump float v_side;
 
 void main() {
+  v_side = a_side;
   vec4 curr = u_matrix * vec4(a_pos, 1.0);
   vec4 prev = u_matrix * vec4(a_prev, 1.0);
   vec4 next = u_matrix * vec4(a_next, 1.0);
@@ -47,8 +50,13 @@ void main() {
 const FRAG_SRC = `
 precision mediump float;
 uniform vec4 u_color;
+uniform float u_widthPx;
+varying float v_side;
 void main() {
-  gl_FragColor = vec4(u_color.rgb * u_color.a, u_color.a);
+  float distFromEdgePx = (1.0 - abs(v_side)) * (u_widthPx * 0.5);
+  float aa = smoothstep(0.0, 1.0, distFromEdgePx);
+  float alpha = u_color.a * aa;
+  gl_FragColor = vec4(u_color.rgb * alpha, alpha);
 }
 `;
 
@@ -87,6 +95,8 @@ export class Route3DLayer implements CustomLayerInterface {
   private totalDist = 0;
   private progress = 0;
   private accent: [number, number, number, number] = [1, 0.353, 0.122, 1];
+  private origin: [number, number, number] = [0, 0, 0];
+  private shiftedMatrix = new Float32Array(16);
   private vertexData = new Float32Array(0);
   private vertexCount = 0;
   private dirtyBuffer = false;
@@ -145,6 +155,10 @@ export class Route3DLayer implements CustomLayerInterface {
       const mc = MercatorCoordinate.fromLngLat([p.lon, p.lat], p.ele * this.exaggeration + 2.0);
       coords[i] = [mc.x, mc.y, mc.z];
     }
+    const ox = coords[0][0];
+    const oy = coords[0][1];
+    const oz = coords[0][2];
+    this.origin = [ox, oy, oz];
     const data = new Float32Array(m * 2 * STRIDE);
     for (let i = 0; i < m; i++) {
       const curr = coords[i];
@@ -152,15 +166,15 @@ export class Route3DLayer implements CustomLayerInterface {
       const next = coords[Math.min(m - 1, i + 1)];
       for (let s = 0; s < 2; s++) {
         const off = (i * 2 + s) * STRIDE;
-        data[off] = curr[0];
-        data[off + 1] = curr[1];
-        data[off + 2] = curr[2];
-        data[off + 3] = prev[0];
-        data[off + 4] = prev[1];
-        data[off + 5] = prev[2];
-        data[off + 6] = next[0];
-        data[off + 7] = next[1];
-        data[off + 8] = next[2];
+        data[off] = curr[0] - ox;
+        data[off + 1] = curr[1] - oy;
+        data[off + 2] = curr[2] - oz;
+        data[off + 3] = prev[0] - ox;
+        data[off + 4] = prev[1] - oy;
+        data[off + 5] = prev[2] - oz;
+        data[off + 6] = next[0] - ox;
+        data[off + 7] = next[1] - oy;
+        data[off + 8] = next[2] - oz;
         data[off + 9] = s === 0 ? -1 : 1;
       }
     }
@@ -177,6 +191,9 @@ export class Route3DLayer implements CustomLayerInterface {
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error('Route3DLayer shader link failed:', gl.getProgramInfoLog(prog));
+    }
     this.program = prog;
     this.vbo = gl.createBuffer();
     if (this.pts.length >= 2) this.buildStaticVertices();
@@ -230,8 +247,15 @@ export class Route3DLayer implements CustomLayerInterface {
     bindAttr('a_next', 3, 6);
     bindAttr('a_side', 1, 9);
 
-    const matrix = options.defaultProjectionData.mainMatrix;
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, 'u_matrix'), false, matrix);
+    const m = options.defaultProjectionData.mainMatrix;
+    const [ox, oy, oz] = this.origin;
+    const sm = this.shiftedMatrix;
+    for (let i = 0; i < 12; i++) sm[i] = m[i];
+    sm[12] = m[12] + m[0] * ox + m[4] * oy + m[8] * oz;
+    sm[13] = m[13] + m[1] * ox + m[5] * oy + m[9] * oz;
+    sm[14] = m[14] + m[2] * ox + m[6] * oy + m[10] * oz;
+    sm[15] = m[15] + m[3] * ox + m[7] * oy + m[11] * oz;
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, 'u_matrix'), false, sm);
     const canvas = gl.canvas;
     gl.uniform2f(gl.getUniformLocation(this.program, 'u_viewport'), canvas.width, canvas.height);
 

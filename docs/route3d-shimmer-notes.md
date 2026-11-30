@@ -1,6 +1,6 @@
-# Notes: Eliminating Shimmer / Minor Flicker in `src/core/map/route3d.ts`
+# Notes: Eliminating Shimmer / Minor Flicker in `src/core/map/route3d.ts` (Resolved)
 
-Deferred investigation notes for when we revisit the minor shimmer/flicker on already-covered route segments (observed on both mobile and web).
+> **Status:** Implemented and verified on web (including 720p MP4 export consecutive-frame check) and Android (`moto g86 power 5G`). Documented in `docs/DECISIONS.md` ([D29](DECISIONS.md#d29)).
 
 ## Proposed Fixes to Explore
 

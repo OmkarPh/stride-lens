@@ -360,6 +360,15 @@ Device exports such as `20260802_171348.gpx` or generic track names become
   2. For each newly imported activity (or lazily when missing), `jumpTo` / `fitBounds` the route at `Close`, `Balanced`, and `Wide` framing, wait for `idle`, composite or keep the SVG overlay separate, and capture `canvas.toBlob('image/webp', 0.85)`.
   3. Store the resulting 3 WebP blobs in IndexedDB (`stridelens:thumb:<id>:<zoom>`) and render them as local object URLs in `RouteThumbnail.tsx`. This keeps WebGL context count at 1, gives 100% visual parity with Flyover's Outdoor map, and works offline (~150–240 KB per run across 3 zoom variants).
 
+<a id="d29"></a>
+## D29. Static-Elevation 3D Route Ribbon (`Route3DLayer`), Origin-Shifted Precision & Edge Anti-Aliasing
+
+- **Why custom WebGL (`src/core/map/route3d.ts`) instead of MapLibre line layer:** MapLibre's terrain-drape FBO on mobile WebView washed out/desaturated the route line except on occasional frames. `Route3DLayer` renders a screen-space extruded `TRIANGLE_STRIP` ribbon (`a_pos`, `a_prev`, `a_next`, `a_side`) directly in 3D using static `track.ele * exaggeration + 2.0` heights computed once on track load.
+- **Eliminating shimmer & snapping on already-covered segments:**
+  1. **Origin-shifted Float32 VBO coordinates (`coords[0]`):** Raw Mercator coordinates (`~0.7`) lose precision in `Float32` WebGL buffers, causing 3–6 m vertex snapping during camera motion. `buildStaticVertices()` subtracts `this.origin = coords[0]` in `Float64` before packing the `Float32Array`, and `render()` shifts column 3 (`m[12..15]`) of `options.defaultProjectionData.mainMatrix` in `Float64` on the CPU into `this.shiftedMatrix`, giving ~1000× more vertex precision without dynamic `bufferSubData` uploads.
+  2. **1-pixel `smoothstep` edge anti-aliasing in `FRAG_SRC`:** `VERT_SRC` passes `v_side` (`-1..+1`) and `u_widthPx` (`mediump float` in both shaders so GLSL ES 1.00 precision matches across desktop and mobile GPUs). `FRAG_SRC` computes `distFromEdgePx = (1.0 - abs(v_side)) * (u_widthPx * 0.5)` and `smoothstep(0.0, 1.0, distFromEdgePx)` with premultiplied alpha (`gl.ONE, gl.ONE_MINUS_SRC_ALPHA`), eliminating diagonal stair-step shimmer.
+
+
 
 
 
