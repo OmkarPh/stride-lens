@@ -792,14 +792,36 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
         testId="pwa-install-sheet"
       >
         <b style={{ fontSize: 16 }}>Install StrideLens App</b>
-        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
-          Add StrideLens to your Home Screen for full-screen app experience and offline access:
-        </p>
-        <ol style={{ fontSize: 13, lineHeight: 1.6, margin: '4px 0', paddingLeft: 18 }}>
-          <li>On <b>iPhone / iPad Safari</b>, tap the <b>Share (↑)</b> button at the bottom bar.</li>
-          <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
-          <li>On <b>Android Chrome</b>, tap <b>⋮ → Install app</b> (or <b>Add to Home screen</b>).</li>
-        </ol>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div>
+            <b style={{ fontSize: 13 }}>iPhone / iPad (Safari PWA)</b>
+            <ol style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.55, margin: '4px 0 0', paddingLeft: 18 }}>
+              <li>Tap the <b>Share (↑)</b> button at the bottom of Safari.</li>
+              <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+            </ol>
+          </div>
+          <div>
+            <b style={{ fontSize: 13 }}>Android (Release APK)</b>
+            <ol style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.55, margin: '4px 0 0', paddingLeft: 18 }}>
+              <li>
+                Download the latest APK:{' '}
+                <a
+                  href="https://drive.google.com/file/d/15Sv_PWelc9SH_ZaAamTItxLKbh_eTWoL/view?usp=sharing"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--accent)', fontWeight: 600 }}
+                >
+                  Download StrideLens APK
+                </a>
+              </li>
+              <li>Open the downloaded file and allow <b>Install unknown apps</b> if prompted.</li>
+              <li>If Play Protect warns about an unverified app, tap <b>More details → Install anyway</b>.</li>
+            </ol>
+            <p style={{ fontSize: 11, color: 'var(--muted)', margin: '4px 0 0' }}>
+              (Or in Android Chrome, tap <b>⋮ → Install app</b> to use the Web PWA.)
+            </p>
+          </div>
+        </div>
         <button className="m-btn-primary" onClick={() => setPwaHelpOpen(false)}>
           Got it
         </button>
