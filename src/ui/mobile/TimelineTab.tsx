@@ -816,9 +816,9 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
         <b style={{ fontSize: 16 }}>Install StrideLens App</b>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
-            <b style={{ fontSize: 13 }}>iPhone / iPad (Safari PWA)</b>
+            <b style={{ fontSize: 13 }}>iPhone / iPad (Safari, Chrome &amp; Brave)</b>
             <ol style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.55, margin: '4px 0 0', paddingLeft: 18 }}>
-              <li>Tap the <b>Share (↑)</b> button at the bottom of Safari.</li>
+              <li>In <b>Safari</b>, tap <b>Share (↑)</b> at the bottom; in <b>Chrome</b>, tap <b>Share (↑)</b> in the address bar; in <b>Brave</b>, tap <b>⋯ → Share</b>.</li>
               <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
             </ol>
           </div>
