@@ -62,7 +62,7 @@ function sportMeta(sport: ActivitySport): { icon: string; label: string } {
     case 'walk': return { icon: '🚶', label: 'Walk' };
     case 'hike': return { icon: '🥾', label: 'Hike' };
     case 'ride': return { icon: '🚴', label: 'Ride' };
-    default: return { icon: '🏃', label: 'Road Run' };
+    default: return { icon: '🏃', label: 'Run' };
   }
 }
 
