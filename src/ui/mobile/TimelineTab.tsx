@@ -643,29 +643,11 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     )}
                     {(() => {
                       const badges = prBadgesByActivity.get(act.id);
-                      const health = runHealthByActivity.get(act.id);
-                      if ((!badges || badges.length === 0) && !health) return null;
-                      const shown = badges ? badges.slice(0, 2) : [];
-                      const extra = badges ? badges.length - shown.length : 0;
+                      if (!badges || badges.length === 0) return null;
+                      const shown = badges.slice(0, 2);
+                      const extra = badges.length - shown.length;
                       return (
                         <div className="m-pr-strip" data-testid="timeline-pr-strip">
-                          {health && (
-                            <span
-                              className="m-pr-pill"
-                              data-testid={`timeline-health-${act.id}`}
-                              style={{
-                                borderColor: `${health.color}55`,
-                                background: `${health.color}18`,
-                                color: health.color,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 5,
-                              }}
-                            >
-                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: health.color }} />
-                              {health.badge} {health.acwr.toFixed(2)}×
-                            </span>
-                          )}
                           {shown.map(b => {
                             const medal = b.rank === 1 ? '🥇' : b.rank === 2 ? '🥈' : '🥉';
                             const label = b.rank === 1 ? `${b.badge} PR` : `${b.badge} #${b.rank}`;
@@ -676,6 +658,28 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                             );
                           })}
                           {extra > 0 && <span className="m-pr-pill">+{extra} more</span>}
+                        </div>
+                      );
+                    })()}
+                    {(() => {
+                      const health = runHealthByActivity.get(act.id);
+                      if (!health) return null;
+                      return (
+                        <div className="m-pr-strip" data-testid={`timeline-health-${act.id}`}>
+                          <span
+                            className="m-pr-pill"
+                            style={{
+                              borderColor: `${health.color}55`,
+                              background: `${health.color}18`,
+                              color: health.color,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                            }}
+                          >
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: health.color }} />
+                            {health.badge} {health.acwr.toFixed(2)}×
+                          </span>
                         </div>
                       );
                     })()}

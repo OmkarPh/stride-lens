@@ -88,6 +88,21 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @JavascriptInterface
+                public String readClipboardText() {
+                    try {
+                        android.content.ClipboardManager cm =
+                            (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                        if (cm == null || !cm.hasPrimaryClip()) return "";
+                        ClipData clip = cm.getPrimaryClip();
+                        if (clip == null || clip.getItemCount() == 0) return "";
+                        CharSequence seq = clip.getItemAt(0).coerceToText(MainActivity.this);
+                        return seq != null ? seq.toString() : "";
+                    } catch (Exception e) {
+                        return "";
+                    }
+                }
+
+                @JavascriptInterface
                 public boolean shareText(String title, String text) {
                     try {
                         Intent intent = new Intent(Intent.ACTION_SEND);

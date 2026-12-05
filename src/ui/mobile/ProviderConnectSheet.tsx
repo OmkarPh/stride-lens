@@ -276,13 +276,18 @@ export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }:
                 style={{ flexShrink: 0, height: 34, padding: '0 12px', fontSize: 12 }}
                 onClick={async () => {
                   try {
-                    const text = (await navigator.clipboard?.readText?.())?.trim() ?? '';
+                    const nativeBridge = (window as unknown as {
+                      StrideLensNative?: { readClipboardText?: () => string };
+                    }).StrideLensNative;
+                    const nativeText = Capacitor.isNativePlatform() && nativeBridge?.readClipboardText
+                      ? nativeBridge.readClipboardText().trim()
+                      : '';
+                    const text = nativeText || (await navigator.clipboard?.readText?.())?.trim() || '';
                     if (!text) {
                       onToast('Clipboard is empty');
                       return;
                     }
                     setGarminApiKey(text);
-                    onToast('API key pasted');
                   } catch {
                     onToast('Unable to read clipboard — paste manually');
                   }
