@@ -1,4 +1,5 @@
 import type { RawArrays } from '../track/pipeline';
+import type { BestEffortsMap } from './bestEfforts';
 
 export type ActivitySource = 'strava' | 'samsung' | 'garmin' | 'gpx_manual';
 export type ActivitySport = 'run' | 'trail_run' | 'walk' | 'hike' | 'ride';
@@ -20,6 +21,8 @@ export interface StoredActivity {
   thumbnailPoints: [number, number][];
   dedupHash: string;
   hasFullStreams: boolean;
+  /** Pre-computed fastest continuous elapsed-time segments (sec) per distance */
+  bestEfforts?: BestEffortsMap;
 }
 
 export interface ParsedActivityCandidate extends StoredActivity {

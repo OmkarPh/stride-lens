@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import type { RawArrays } from '../core/track/pipeline';
 import { markDuplicates } from '../core/activity/dedup';
+import { computeBestEffortsFromStreams, type BestEffortsMap } from '../core/activity/bestEfforts';
+import type { StatsTimeframe } from '../core/activity/stats';
 import { buildDefaultZones, DEFAULT_RUNNER_AGE, type HrZoneConfig } from '../core/activity/zones';
 import { prefetchActivitiesInBackground } from '../core/map/prefetchTiles';
 import {
@@ -11,6 +13,7 @@ import {
   loadStravaTokens,
 } from '../core/sync/strava';
 import { fetchHealthConnectActivities } from '../core/sync/healthConnect';
+import { fetchSamsungSdkActivities } from '../core/sync/samsungSdk';
 import {
   clearGarminPersonalAuth,
   fetchGarminPersonalActivities,
@@ -77,8 +80,10 @@ interface ActivitiesState {
   activeActivityId: string | null;
   thumbnailZoom: ThumbnailZoom;
   hrZoneConfig: HrZoneConfig;
+  statsTimeframe: StatsTimeframe;
   syncingStrava: boolean;
   syncingHealthConnect: boolean;
+  syncingSamsungSdk: boolean;
   syncingGarmin: boolean;
   garminKeyAlert: 'none' | 'expiring_soon' | 'expired';
   garminDaysLeft?: number;
@@ -88,6 +93,7 @@ interface ActivitiesState {
   loadActivityStreams: (id: string) => Promise<RawArrays | null>;
   syncStrava: (opts?: { full?: boolean }) => Promise<{ added: number; skipped: number }>;
   syncHealthConnect: (opts?: { full?: boolean; promptRouteConsent?: boolean }) => Promise<{ added: number; skipped: number }>;
+  syncSamsungSdk: (opts?: { full?: boolean }) => Promise<{ added: number; skipped: number }>;
   syncGarmin: () => Promise<{ added: number; skipped: number }>;
   dismissGarminKeyAlert: () => void;
   renameActivity: (id: string, name: string) => Promise<void>;
@@ -96,6 +102,7 @@ interface ActivitiesState {
   setActiveActivityId: (id: string | null) => void;
   setThumbnailZoom: (z: ThumbnailZoom) => void;
   setHrZoneConfig: (cfg: HrZoneConfig) => void;
+  setStatsTimeframe: (tf: StatsTimeframe) => void;
   setProvider: (id: ProviderId, patch: Partial<ProviderConnection>) => void;
   disconnectProvider: (id: ProviderId) => void;
 }
@@ -139,8 +146,10 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   activeActivityId: null,
   thumbnailZoom: 'close',
   hrZoneConfig: buildDefaultZones(DEFAULT_RUNNER_AGE),
+  statsTimeframe: '7d',
   syncingStrava: false,
   syncingHealthConnect: false,
+  syncingSamsungSdk: false,
   syncingGarmin: false,
   garminKeyAlert: 'none',
   garminDaysLeft: undefined,
@@ -187,6 +196,31 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       if (providers.garmin.connected) {
         void hydrateMissingGarminStreams(restored, get().loadActivityStreams);
       }
+      // Lazily backfill Strava-style sliding-window Best Efforts for already-stored runs
+      const needsBackfill = restored.filter(
+        a => a.hasFullStreams && !a.bestEfforts && (a.sport === 'run' || a.sport === 'trail_run')
+      );
+      if (needsBackfill.length > 0) {
+        void (async () => {
+          const updates = new Map<string, BestEffortsMap>();
+          for (const act of needsBackfill) {
+            try {
+              const raw = await idbGet<SerializedRawArrays>(`${STREAMS_PREFIX}${act.id}`);
+              if (raw) {
+                updates.set(act.id, computeBestEffortsFromStreams(deserializeRawArrays(raw)));
+              }
+            } catch {
+              // ignore individual read errors
+            }
+          }
+          if (updates.size === 0) return;
+          const updated = get().activities.map(a =>
+            updates.has(a.id) ? { ...a, bestEfforts: updates.get(a.id) } : a
+          );
+          set({ activities: updated });
+          await idbSet(ACTIVITIES_KEY, updated).catch(() => {});
+        })();
+      }
     } catch {
       set({ hydrated: true });
     }
@@ -204,10 +238,15 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
     const storedToAdd: StoredActivity[] = [];
     for (const item of toAdd) {
       const { rawArrays, isDuplicate: _d, duplicateOf: _do, ...meta } = item;
-      if (rawArrays && rawArrays.lon.length >= 2) {
+      const hasStreams = Boolean(rawArrays && rawArrays.lon.length >= 2);
+      let bestEfforts: BestEffortsMap | undefined = meta.bestEfforts;
+      if (rawArrays && hasStreams) {
         await idbSet(`${STREAMS_PREFIX}${meta.id}`, serializeRawArrays(rawArrays)).catch(() => {});
+        if (!bestEfforts && (meta.sport === 'run' || meta.sport === 'trail_run')) {
+          bestEfforts = computeBestEffortsFromStreams(rawArrays);
+        }
       }
-      storedToAdd.push({ ...meta, hasFullStreams: Boolean(rawArrays && rawArrays.lon.length >= 2) });
+      storedToAdd.push({ ...meta, hasFullStreams: hasStreams, bestEfforts });
     }
 
     const next = sortNewestFirst([...storedToAdd, ...existing]);
@@ -232,7 +271,10 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
     if (act && act.source === 'strava' && act.externalId) {
       const fetched = await fetchStravaActivityStreams(act.externalId, act.name, act.startTime);
       await idbSet(`${STREAMS_PREFIX}${id}`, serializeRawArrays(fetched)).catch(() => {});
-      const next = get().activities.map(a => (a.id === id ? { ...a, hasFullStreams: true } : a));
+      const bestEfforts = (act.sport === 'run' || act.sport === 'trail_run')
+        ? computeBestEffortsFromStreams(fetched)
+        : act.bestEfforts;
+      const next = get().activities.map(a => (a.id === id ? { ...a, hasFullStreams: true, bestEfforts } : a));
       set({ activities: next });
       await idbSet(ACTIVITIES_KEY, next).catch(() => {});
       return fetched;
@@ -241,7 +283,10 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       try {
         const { rawArrays, thumbnailPoints } = await fetchGarminPersonalActivityStreams(act.externalId, act.name);
         await idbSet(`${STREAMS_PREFIX}${id}`, serializeRawArrays(rawArrays)).catch(() => {});
-        const updatedAct = { ...act, hasFullStreams: true, thumbnailPoints };
+        const bestEfforts = (act.sport === 'run' || act.sport === 'trail_run')
+          ? computeBestEffortsFromStreams(rawArrays)
+          : act.bestEfforts;
+        const updatedAct = { ...act, hasFullStreams: true, thumbnailPoints, bestEfforts };
         const next = get().activities.map(a => (a.id === id ? updatedAct : a));
         set({ activities: next });
         await idbSet(ACTIVITIES_KEY, next).catch(() => {});
@@ -306,6 +351,30 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       return { added: added.length, skipped };
     } finally {
       set({ syncingHealthConnect: false });
+    }
+  },
+
+  syncSamsungSdk: async (opts) => {
+    if (get().syncingSamsungSdk) return { added: 0, skipped: 0 };
+    set({ syncingSamsungSdk: true });
+    try {
+      const prevSync = get().providers.samsung.lastSyncAt;
+      const hasSamsungSdkActs = get().activities.some(a => a.id.startsWith('shealth-'));
+      const sinceEpochMs = !opts?.full && hasSamsungSdkActs && prevSync
+        ? Math.max(0, prevSync - 3600_000)
+        : undefined;
+      const { candidates } = await fetchSamsungSdkActivities(sinceEpochMs);
+      const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
+      const samsungCount = get().activities.filter(a => a.source === 'samsung').length;
+      get().setProvider('samsung', {
+        connected: true,
+        accountName: 'Samsung Health',
+        lastSyncAt: Date.now(),
+        activityCount: samsungCount,
+      });
+      return { added: added.length, skipped };
+    } finally {
+      set({ syncingSamsungSdk: false });
     }
   },
 
@@ -385,6 +454,10 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   setHrZoneConfig: (cfg) => {
     set({ hrZoneConfig: cfg });
     idbSet(HR_ZONES_KEY, cfg).catch(() => {});
+  },
+
+  setStatsTimeframe: (tf) => {
+    set({ statsTimeframe: tf });
   },
 
   setProvider: (id, patch) => {

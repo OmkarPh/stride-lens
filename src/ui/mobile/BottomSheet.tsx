@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useBackHandler } from './backHandler';
 
 interface Props {
   open: boolean;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function BottomSheet({ open, onClose, testId, children }: Props) {
+  useBackHandler(open, onClose);
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
   const [dragY, setDragY] = useState(0);

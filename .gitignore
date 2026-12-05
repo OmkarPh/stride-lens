@@ -6,4 +6,5 @@ dist
 *.keystore
 *.jks
 android/keystore.properties
+android/app/libs/*.aar
 tmp/

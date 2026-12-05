@@ -50,17 +50,29 @@ npm run build      # typecheck + production build
 
 ## Running on Mobile (Android Dev)
 
+### Prerequisite: Samsung Health Data SDK (`.aar`)
+
+The Samsung Health Data SDK binary is gitignored (`android/app/libs/*.aar`) and must be placed locally before building Android:
+
+1. Download the **Samsung Health Data SDK v1.1.0** (`samsung-health-data-sdk-1.1.0.zip`) from Samsung Developers:
+   https://developer.samsung.com/health/data/overview.html
+2. Unzip the archive and copy the `.aar` into `android/app/libs/`:
+   ```sh
+   mkdir -p android/app/libs
+   cp /path/to/1.1.0/libs/samsung-health-data-api-1.1.0.aar android/app/libs/
+   ```
+3. *(For local testing without Samsung partner approval)* Enable **Developer Mode** in the Samsung Health app on your phone:
+   https://developer.samsung.com/health/data/guide/developer-mode.html
+
 With an Android device connected via USB (USB debugging enabled):
 
 ```sh
 # 1. Build web bundle, sync Capacitor Android project, and compile debug APK
 npm run android:apk
 
-# 2. Install (or update) the debug APK on the connected device
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-
-# 3. Launch the app on the device
-adb shell monkey -p com.stridelens.app -c android.intent.category.LAUNCHER 1
+# 2. Install (or update) and launch the debug APK on the connected device
+export PATH="$HOME/Library/Android/sdk/platform-tools:$PATH"
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk && adb shell am start -n com.stridelens.app/.MainActivity
 ```
 
 Other useful commands while developing:
@@ -105,6 +117,15 @@ The signed APK is output at:
 android/app/build/outputs/apk/release/app-release.apk
 ```
 
+To install (or update) and launch the signed release APK on a USB-connected phone:
+
+```sh
+export PATH="$HOME/Library/Android/sdk/platform-tools:$PATH"
+adb install -r android/app/build/outputs/apk/release/app-release.apk && adb shell am start -n com.stridelens.app/.MainActivity
+```
+
+*(If switching from a debug-signed build to a release-signed build on the same phone, uninstall the debug app first with `adb uninstall com.stridelens.app`, or signatures will mismatch.)*
+
 To verify the signature on the generated APK:
 
 ```sh
@@ -125,6 +146,18 @@ Add these 4 repository secrets in **GitHub → Settings → Secrets and variable
 | `ANDROID_KEYSTORE_PASSWORD` | Your keystore password |
 | `ANDROID_KEY_ALIAS` | `stridelens` |
 | `ANDROID_KEY_PASSWORD` | Your key password |
+
+## Fitness Data Providers — Research & Implementation Status
+
+| Provider | Status | Platforms | Auth / Mechanism | Notes & Findings |
+| --- | --- | --- | --- | --- |
+| **Garmin Connect** | **Active** | PWA + Android APK | Garmin Personal API Key (JWT) | Syncs activities & `.FIT` files directly via `garminPersonal.ts` (CORS-friendly on both web/PWA and native Android). |
+| **Samsung Health** | **Active** | Android APK (SDK) / PWA (ZIP) | Samsung Health Data SDK 1.1.0 | Reads `DataTypes.EXERCISE` + `ExerciseLocation` + `ExerciseLog` on-device via `SamsungHealthPlugin.kt`. Requires **Developer Mode** in Samsung Health (`Settings → About Samsung Health → tap version 10x → Developer mode (Samsung Health Data SDK) → Agree → On`) until official partner approval. PWA falls back to personal data ZIP import. |
+| **Strava** | Implemented (Hidden) | PWA + Android APK | OAuth 2.0 + Worker proxy | Code in `src/core/sync/strava.ts`, gated behind `SHOW_EXTRA_PROVIDERS = false` in `featureFlags.ts`. Single-player mode works with own Strava API app; public multi-user requires Strava approval. |
+| **Google Health Connect** | Implemented (Unused) | Android APK only | Android Health Connect API | Code in `HealthConnectPlugin.kt` & `healthConnect.ts` (currently superseded by direct Samsung Health Data SDK for Samsung users). |
+| **Fitbit (Google Health API)** | Not implemented | PWA + Android APK | Google OAuth 2.0 (`health.googleapis.com`) | Legacy Fitbit Web API (`api.fitbit.com`) is deprecated/shut down. Replacement **Google Health API** supports TCX GPS export (`exportExerciseTcx`), is self-service for ≤100 test users, and requires OAuth verification + CASA security assessment for >100 public users. |
+| **Amazfit (Zepp Health)** | Not implemented | — | None available | No public cloud REST API or OAuth for reading workouts/GPS; Zepp OS SDK is watch-only. Users can manually export GPX/FIT/TCX from Zepp or sync via Strava. |
+| **Intervals.icu** | Dropped | — | — | Considered as a bridge for Samsung Health, but dropped because it requires users to install/configure an extra third-party sync app (e.g. Health Sync). |
 
 ## Using It
 

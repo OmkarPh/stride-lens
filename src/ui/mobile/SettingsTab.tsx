@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import type { ProviderId } from '../../core/activity/types';
-import { SHOW_EXTRA_PROVIDERS } from '../../core/sync/featureFlags';
-import { isHealthConnectSupportedPlatform } from '../../core/sync/healthConnect';
+import { SHOW_EXTRA_PROVIDERS, SHOW_SAMSUNG_HEALTH } from '../../core/sync/featureFlags';
+import { isSamsungSdkSupportedPlatform } from '../../core/sync/samsungSdk';
 import { buildDefaultZones, DEFAULT_RUNNER_AGE, type HrZoneConfig } from '../../core/activity/zones';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useVideoLibraryStore } from '../../state/videoLibraryStore';
@@ -52,11 +52,11 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
   const [devTaps, setDevTaps] = useState(0);
   const syncingStrava = useActivitiesStore(s => s.syncingStrava);
   const syncStrava = useActivitiesStore(s => s.syncStrava);
-  const syncingHealthConnect = useActivitiesStore(s => s.syncingHealthConnect);
-  const syncHealthConnect = useActivitiesStore(s => s.syncHealthConnect);
+  const syncingSamsungSdk = useActivitiesStore(s => s.syncingSamsungSdk);
+  const syncSamsungSdk = useActivitiesStore(s => s.syncSamsungSdk);
   const syncingGarmin = useActivitiesStore(s => s.syncingGarmin);
   const syncGarmin = useActivitiesStore(s => s.syncGarmin);
-  const isAndroidHc = isHealthConnectSupportedPlatform();
+  const isAndroidSamsungSdk = isSamsungSdkSupportedPlatform();
 
   useEffect(() => {
     if (openGarminSetupSignal && openGarminSetupSignal > 0) {
@@ -69,6 +69,10 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
     && document.documentElement.getAttribute('data-theme') !== 'light');
 
   const handleProviderTap = (id: ProviderId) => {
+    if (id === 'samsung' && !isAndroidSamsungSdk && !providers.samsung.connected) {
+      onToast('Samsung Health direct sync is only available in the Android app. Import a Samsung ZIP in Upload.');
+      return;
+    }
     if (providers[id].connected) {
       setConfirmDisconnectProvider(id);
     } else {
@@ -89,65 +93,67 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
         <div className="m-settings-title">Connected Fitness Apps</div>
         <div className="m-settings-group">
           {SHOW_EXTRA_PROVIDERS && (
-            <>
-              <div className="m-settings-item">
-                <div className="m-settings-info">
-                  <b>Strava</b>
-                  <p>OAuth 2.0 auto-sync for runs & streams</p>
-                </div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  {providers.strava.connected && (
-                    <button
-                      className="m-pill-btn"
-                      disabled={syncingStrava}
-                      onClick={() => {
-                        void syncStrava().then(({ added }) => {
-                          onToast(added > 0 ? `Synced ${added} new Strava ${added === 1 ? 'run' : 'runs'}` : 'Strava is up to date');
-                        }).catch((err: Error) => onToast(err.message));
-                      }}
-                    >
-                      {syncingStrava ? 'Syncing…' : 'Sync'}
-                    </button>
-                  )}
-                  <button
-                    className={`m-btn-connect ${providers.strava.connected ? 'connected' : 'unconnected'}`}
-                    data-testid="connect-strava"
-                    onClick={() => handleProviderTap('strava')}
-                  >
-                    {providers.strava.connected ? 'Connected ✓' : 'Connect'}
-                  </button>
-                </div>
+            <div className="m-settings-item">
+              <div className="m-settings-info">
+                <b>Strava</b>
+                <p>OAuth 2.0 auto-sync for runs & streams</p>
               </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {providers.strava.connected && (
+                  <button
+                    className="m-pill-btn"
+                    disabled={syncingStrava}
+                    onClick={() => {
+                      void syncStrava().then(({ added }) => {
+                        onToast(added > 0 ? `Synced ${added} new Strava ${added === 1 ? 'run' : 'runs'}` : 'Strava is up to date');
+                      }).catch((err: Error) => onToast(err.message));
+                    }}
+                  >
+                    {syncingStrava ? 'Syncing…' : 'Sync'}
+                  </button>
+                )}
+                <button
+                  className={`m-btn-connect ${providers.strava.connected ? 'connected' : 'unconnected'}`}
+                  data-testid="connect-strava"
+                  onClick={() => handleProviderTap('strava')}
+                >
+                  {providers.strava.connected ? 'Connected ✓' : 'Connect'}
+                </button>
+              </div>
+            </div>
+          )}
 
-              <div className="m-settings-item">
-                <div className="m-settings-info">
-                  <b>{isAndroidHc ? 'Health Connect' : 'Samsung Health'}</b>
-                  <p>{isAndroidHc ? 'Samsung Health & phone runs (on-device)' : 'Health Connect (Android) or ZIP export'}</p>
-                </div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  {providers.samsung.connected && isAndroidHc && (
-                    <button
-                      className="m-pill-btn"
-                      disabled={syncingHealthConnect}
-                      onClick={() => {
-                        void syncHealthConnect({ promptRouteConsent: true }).then(({ added }) => {
-                          onToast(added > 0 ? `Synced ${added} new ${added === 1 ? 'run' : 'runs'}` : 'Health Connect is up to date');
-                        }).catch((err: Error) => onToast(err.message));
-                      }}
-                    >
-                      {syncingHealthConnect ? 'Syncing…' : 'Sync'}
-                    </button>
-                  )}
-                  <button
-                    className={`m-btn-connect ${providers.samsung.connected ? 'connected' : 'unconnected'}`}
-                    data-testid="connect-samsung"
-                    onClick={() => handleProviderTap('samsung')}
-                  >
-                    {providers.samsung.connected ? 'Connected ✓' : 'Connect'}
-                  </button>
-                </div>
+          {SHOW_SAMSUNG_HEALTH && (
+            <div className="m-settings-item">
+              <div className="m-settings-info">
+                <b>Samsung Health</b>
+                <p>{isAndroidSamsungSdk ? 'Direct on-device sync via Samsung Health SDK' : 'Android app only · use Upload tab for ZIP export'}</p>
               </div>
-            </>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {providers.samsung.connected && isAndroidSamsungSdk && (
+                  <button
+                    className="m-pill-btn"
+                    disabled={syncingSamsungSdk}
+                    onClick={() => {
+                      void syncSamsungSdk({ full: true }).then(({ added }) => {
+                        onToast(added > 0 ? `Synced ${added} new Samsung Health ${added === 1 ? 'run' : 'runs'}` : 'Samsung Health is up to date');
+                      }).catch((err: Error) => onToast(err.message));
+                    }}
+                  >
+                    {syncingSamsungSdk ? 'Syncing…' : 'Sync'}
+                  </button>
+                )}
+                <button
+                  className={`m-btn-connect ${providers.samsung.connected ? 'connected' : 'unconnected'}`}
+                  data-testid="connect-samsung"
+                  aria-disabled={!isAndroidSamsungSdk && !providers.samsung.connected}
+                  style={!isAndroidSamsungSdk && !providers.samsung.connected ? { opacity: 0.55 } : undefined}
+                  onClick={() => handleProviderTap('samsung')}
+                >
+                  {providers.samsung.connected ? 'Connected ✓' : isAndroidSamsungSdk ? 'Connect' : 'Android Only'}
+                </button>
+              </div>
+            </div>
           )}
 
           <div className="m-settings-item">

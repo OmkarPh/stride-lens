@@ -3,11 +3,10 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import type { ProviderId } from '../../core/activity/types';
 import {
-  checkHealthConnectAvailability,
-  isHealthConnectSupportedPlatform,
-  openHealthConnectSettings,
-  requestHealthConnectPermissions,
-} from '../../core/sync/healthConnect';
+  checkSamsungSdkAvailability,
+  isSamsungSdkSupportedPlatform,
+  requestSamsungSdkPermissions,
+} from '../../core/sync/samsungSdk';
 import { loadGarminPersonalConfig, saveGarminPersonalConfig } from '../../core/sync/garminPersonal';
 import { decodeJwtExpMs } from '../../core/sync/garminPersonal';
 import { buildStravaAuthorizeUrl, loadStravaConfig, saveStravaConfig } from '../../core/sync/strava';
@@ -24,9 +23,9 @@ interface Props {
 
 export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }: Props) {
   const setProvider = useActivitiesStore(s => s.setProvider);
-  const syncHealthConnect = useActivitiesStore(s => s.syncHealthConnect);
+  const syncSamsungSdk = useActivitiesStore(s => s.syncSamsungSdk);
   const syncGarmin = useActivitiesStore(s => s.syncGarmin);
-  const isAndroidHc = isHealthConnectSupportedPlatform();
+  const isAndroidSamsungSdk = isSamsungSdkSupportedPlatform();
 
   const [stravaClientId, setStravaClientId] = useState('');
   const [stravaProxyUrl, setStravaProxyUrl] = useState('');
@@ -85,25 +84,25 @@ export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }:
       return;
     }
 
-    if (provider === 'samsung' && isAndroidHc) {
+    if (provider === 'samsung' && isAndroidSamsungSdk) {
       try {
-        const avail = await checkHealthConnectAvailability();
-        if (avail.status !== 'available') {
-          onToast('Health Connect needs to be installed/updated on this phone.');
-          await openHealthConnectSettings();
+        const avail = await checkSamsungSdkAvailability();
+        if (!avail.available || !avail.installed) {
+          onToast(avail.reason || 'Samsung Health app is required on this phone.');
           return;
         }
-        const perm = await requestHealthConnectPermissions();
-        if (!perm.hasExercise) {
-          onToast('Exercise permission is required to sync runs.');
+        const perm = await requestSamsungSdkPermissions();
+        if (!perm.granted) {
+          onToast('Samsung Health exercise and route permissions are required to sync runs.');
           return;
         }
+        setProvider('samsung', { connected: true, accountName: 'Samsung Health' });
         onClose();
-        onToast('Syncing from Health Connect…');
-        const { added } = await syncHealthConnect({ full: true, promptRouteConsent: true });
-        onToast(added > 0 ? `Synced ${added} ${added === 1 ? 'run' : 'runs'} from Health Connect!` : 'Health Connect connected!');
+        onToast('Syncing from Samsung Health…');
+        const { added } = await syncSamsungSdk({ full: true });
+        onToast(added > 0 ? `Synced ${added} ${added === 1 ? 'run' : 'runs'} from Samsung Health!` : 'Samsung Health connected!');
       } catch (err) {
-        onToast((err as Error).message || 'Health Connect setup failed.');
+        onToast((err as Error).message || 'Samsung Health setup failed.');
       }
       return;
     }
@@ -117,6 +116,7 @@ export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }:
       try {
         const keyExpiresAtMs = decodeJwtExpMs(apiKey) ?? undefined;
         await saveGarminPersonalConfig({ apiKey, region: garminRegion, keyExpiresAtMs });
+        setProvider('garmin', { connected: true, accountName: 'Garmin Personal API' });
         onClose();
         onToast('Syncing Garmin activities…');
         const { added } = await syncGarmin();
@@ -140,16 +140,48 @@ export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }:
     >
       <b style={{ fontSize: 16 }}>
         {provider === 'strava' && 'Connect Strava'}
-        {provider === 'samsung' && (isAndroidHc ? 'Connect Health Connect' : 'Connect Samsung Health')}
+        {provider === 'samsung' && 'Connect Samsung Health'}
         {provider === 'garmin' && 'Connect Garmin (Personal API Key)'}
       </b>
       <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
         {provider === 'strava' && 'Connects read-only to Strava API v3 (Single-Player hobby mode works immediately with your own Strava API app).'}
-        {provider === 'samsung' && (isAndroidHc
-          ? 'Reads your Samsung Health / phone workouts & GPS routes directly on-device via Google Health Connect (make sure Health Connect is enabled inside Samsung Health Settings).'
-          : 'Samsung Health has no cloud web API. Mark Samsung Health enabled and import your "Download personal data" ZIP or GPX files directly in the Upload tab (or use Health Connect in the Android app).')}
+        {provider === 'samsung' && (isAndroidSamsungSdk
+          ? 'Reads your Samsung Health exercises, GPS routes, and heart rate directly on-device via the Samsung Health Data SDK.'
+          : 'Samsung Health has no cloud web API. Mark Samsung Health enabled and import your "Download personal data" ZIP or GPX files directly in the Upload tab (or use the Android app).')}
         {provider === 'garmin' && 'Syncs your personal Garmin Connect activities and .FIT files using a Personal API Key generated from your Garmin Connect Web account.'}
       </p>
+
+      {provider === 'samsung' && isAndroidSamsungSdk && (
+        <div
+          style={{
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: 'rgba(251, 191, 36, 0.1)',
+            border: '1px solid rgba(251, 191, 36, 0.35)',
+            fontSize: 12,
+            lineHeight: 1.5,
+            color: 'var(--text)',
+          }}
+        >
+          <b style={{ display: 'block', marginBottom: 4, color: '#fbbf24' }}>
+            Samsung Health Developer Mode Required{' '}
+            <span style={{ fontWeight: 500, fontSize: 11, color: 'var(--muted)' }}>
+              (not your Android Developer Mode)
+            </span>
+          </b>
+          <div style={{ color: 'var(--muted)', marginBottom: 6 }}>
+            StrideLens does not have official Samsung Health partner approval yet, so direct sync works via Samsung Health&apos;s in-app Developer Mode only. Enable it inside the Samsung Health app:
+          </div>
+          <ol style={{ margin: 0, paddingLeft: 18, color: 'var(--text)' }}>
+            <li>Open the <b>Samsung Health</b> app on your phone</li>
+            <li>Go to <b>Settings</b> → <b>About Samsung Health</b></li>
+            <li>Tap the <b>version number 10 times</b> until Developer mode options appear</li>
+            <li>Select the second option: <b>Developer mode (Samsung Health Data SDK)</b></li>
+            <li>Tap <b>Agree</b> on the Notice popup</li>
+            <li>Ensure the <b>Developer mode</b> toggle is <b>On</b> (read-only)</li>
+          </ol>
+        </div>
+      )}
 
       {provider === 'strava' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -215,7 +247,7 @@ export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }:
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
         <button className="m-btn-primary" onClick={() => void handleConnect()}>
           {provider === 'samsung'
-            ? (isAndroidHc ? 'Connect Health Connect' : 'Enable & Go to Upload')
+            ? (isAndroidSamsungSdk ? 'Proceed & Connect' : 'Enable & Go to Upload')
             : provider === 'strava'
               ? 'Authorize with Strava'
               : 'Connect & Sync'}

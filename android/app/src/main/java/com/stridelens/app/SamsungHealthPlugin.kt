@@ -1,0 +1,284 @@
+package com.stridelens.app
+
+import android.content.pm.PackageManager
+import android.os.Build
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.samsung.android.sdk.health.data.HealthDataService
+import com.samsung.android.sdk.health.data.error.AuthorizationException
+import com.samsung.android.sdk.health.data.error.HealthDataException
+import com.samsung.android.sdk.health.data.error.ResolvablePlatformException
+import com.samsung.android.sdk.health.data.permission.AccessType
+import com.samsung.android.sdk.health.data.permission.Permission
+import com.samsung.android.sdk.health.data.request.DataType
+import com.samsung.android.sdk.health.data.request.DataTypes
+import com.samsung.android.sdk.health.data.request.InstantTimeFilter
+import com.samsung.android.sdk.health.data.request.Ordering
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+@CapacitorPlugin(name = "SamsungHealth")
+class SamsungHealthPlugin : Plugin() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val requiredPermissions: Set<Permission> by lazy {
+        setOf(
+            Permission.of(DataTypes.EXERCISE, AccessType.READ),
+            Permission.of(DataTypes.EXERCISE_LOCATION, AccessType.READ)
+        )
+    }
+
+    private fun isSamsungHealthInstalled(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    SAMSUNG_HEALTH_PACKAGE,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(SAMSUNG_HEALTH_PACKAGE, 0)
+            }
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @PluginMethod
+    fun checkAvailability(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val res = JSObject().apply {
+                put("available", false)
+                put("installed", false)
+                put("hasPermissions", false)
+                put("reason", "Android 10 (API 29) or higher is required for Samsung Health SDK")
+            }
+            call.resolve(res)
+            return
+        }
+
+        if (!isSamsungHealthInstalled()) {
+            val res = JSObject().apply {
+                put("available", false)
+                put("installed", false)
+                put("hasPermissions", false)
+                put("reason", "Samsung Health app is not installed on this device")
+            }
+            call.resolve(res)
+            return
+        }
+
+        scope.launch {
+            try {
+                val store = HealthDataService.getStore(context)
+                val granted = store.getGrantedPermissions(requiredPermissions)
+                val res = JSObject().apply {
+                    put("available", true)
+                    put("installed", true)
+                    put("hasPermissions", granted.containsAll(requiredPermissions))
+                }
+                call.resolve(res)
+            } catch (e: ResolvablePlatformException) {
+                val res = JSObject().apply {
+                    put("available", true)
+                    put("installed", true)
+                    put("hasPermissions", false)
+                    put("resolvable", e.hasResolution)
+                    put("reason", e.errorMessage ?: e.message ?: "Samsung Health setup required")
+                }
+                call.resolve(res)
+            } catch (e: Exception) {
+                val res = JSObject().apply {
+                    put("available", true)
+                    put("installed", true)
+                    put("hasPermissions", false)
+                    put("reason", e.message ?: "Failed to check Samsung Health availability")
+                }
+                call.resolve(res)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun requestSamsungPermissions(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.reject("Android 10 (API 29) or higher is required for Samsung Health SDK")
+            return
+        }
+
+        val act = activity
+        if (act == null) {
+            call.reject("No active Android activity")
+            return
+        }
+
+        scope.launch {
+            try {
+                val store = HealthDataService.getStore(context)
+                val alreadyGranted = store.getGrantedPermissions(requiredPermissions)
+                if (alreadyGranted.containsAll(requiredPermissions)) {
+                    call.resolve(JSObject().apply { put("granted", true) })
+                    return@launch
+                }
+
+                val granted = store.requestPermissions(requiredPermissions, act)
+                call.resolve(JSObject().apply {
+                    put("granted", granted.containsAll(requiredPermissions))
+                })
+            } catch (e: ResolvablePlatformException) {
+                if (e.hasResolution) {
+                    withContext(Dispatchers.Main) {
+                        e.resolve(act)
+                    }
+                    call.reject("Samsung Health requires an update or setup. Complete the prompt and try again.")
+                } else {
+                    call.reject(e.errorMessage ?: e.message ?: "Samsung Health platform error")
+                }
+            } catch (e: AuthorizationException) {
+                call.reject(
+                    "Samsung Health authorization failed (${e.errorMessage ?: e.message ?: e.errorCode}). " +
+                        "Ensure Developer Mode is enabled in Samsung Health > Settings > About Samsung Health."
+                )
+            } catch (e: HealthDataException) {
+                call.reject(e.errorMessage ?: e.message ?: "Samsung Health error (${e.errorCode})")
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Failed to request Samsung Health permissions")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun readExerciseSessions(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.reject("Android 10 (API 29) or higher is required for Samsung Health SDK")
+            return
+        }
+
+        val sinceEpochMs = call.getDouble("sinceEpochMs")?.toLong()
+
+        scope.launch {
+            try {
+                val store = HealthDataService.getStore(context)
+                val granted = store.getGrantedPermissions(requiredPermissions)
+                if (!granted.containsAll(requiredPermissions)) {
+                    call.reject("Samsung Health permissions not granted")
+                    return@launch
+                }
+
+                val sessionsArray = JSArray()
+                var pageToken: String? = null
+
+                do {
+                    val builder = DataTypes.EXERCISE.readDataRequestBuilder
+                        .setOrdering(Ordering.DESC)
+                        .setPageSize(100)
+                    if (sinceEpochMs != null) {
+                        builder.setInstantTimeFilter(InstantTimeFilter.since(Instant.ofEpochMilli(sinceEpochMs)))
+                    }
+                    if (pageToken != null) {
+                        builder.setPageToken(pageToken)
+                    }
+
+                    val response = store.readData(builder.build())
+                    for (point in response.dataList) {
+                        val uid = point.uid ?: continue
+                        val topType = point.getValue(DataType.ExerciseType.EXERCISE_TYPE)
+                        val topTitle = point.getValue(DataType.ExerciseType.CUSTOM_TITLE)
+                        val sessions = point.getValue(DataType.ExerciseType.SESSIONS) ?: continue
+
+                        for ((idx, session) in sessions.withIndex()) {
+                            val startMs = (session.startTime ?: point.startTime)?.toEpochMilli() ?: continue
+                            val endMs = (session.endTime ?: point.endTime)?.toEpochMilli() ?: startMs
+
+                            val route = session.route ?: emptyList()
+                            if (route.size < 2) continue
+                            val locationsArray = JSArray()
+                            for (loc in route) {
+                                val ts = loc.timestamp?.toEpochMilli() ?: startMs
+                                val obj = JSObject().apply {
+                                    put("timeMs", ts.toDouble())
+                                    put("lat", loc.latitude.toDouble())
+                                    put("lon", loc.longitude.toDouble())
+                                    loc.altitude?.let { put("ele", it.toDouble()) }
+                                }
+                                locationsArray.put(obj)
+                            }
+
+                            val hrArray = JSArray()
+                            val logs = session.log ?: emptyList()
+                            for (log in logs) {
+                                val hr = log.heartRate ?: continue
+                                if (hr <= 0f) continue
+                                val ts = log.timestamp?.toEpochMilli() ?: startMs
+                                val obj = JSObject().apply {
+                                    put("timeMs", ts.toDouble())
+                                    put("bpm", hr.toDouble())
+                                }
+                                hrArray.put(obj)
+                            }
+
+                            val sessionId = if (sessions.size == 1) uid else "$uid-$idx"
+                            val exerciseTypeName = (session.exerciseType ?: topType)?.name ?: "UNDEFINED"
+                            val title = session.customTitle?.takeIf { it.isNotBlank() }
+                                ?: topTitle?.takeIf { it.isNotBlank() }
+                                ?: ""
+
+                            val item = JSObject().apply {
+                                put("id", sessionId)
+                                put("title", title)
+                                put("exerciseType", exerciseTypeName)
+                                put("startTimeMs", startMs.toDouble())
+                                put("endTimeMs", endMs.toDouble())
+                                put("distanceMeters", (session.distance ?: 0f).toDouble())
+                                put("elevationGainMeters", (session.altitudeGain ?: 0f).toDouble())
+                                put("calories", session.calories.toDouble())
+                                put("locations", locationsArray)
+                                put("heartRateSamples", hrArray)
+                            }
+                            sessionsArray.put(item)
+                        }
+                    }
+
+                    pageToken = response.pageToken
+                } while (pageToken != null)
+
+                val result = JSObject().apply {
+                    put("sessions", sessionsArray)
+                }
+                call.resolve(result)
+            } catch (e: AuthorizationException) {
+                call.reject(
+                    "Samsung Health authorization failed (${e.errorMessage ?: e.message ?: e.errorCode}). " +
+                        "Ensure Developer Mode is enabled in Samsung Health."
+                )
+            } catch (e: HealthDataException) {
+                call.reject(e.errorMessage ?: e.message ?: "Failed to read Samsung Health exercises")
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Failed to read Samsung Health exercises")
+            }
+        }
+    }
+
+    override fun handleOnDestroy() {
+        scope.cancel()
+        super.handleOnDestroy()
+    }
+
+    companion object {
+        private const val SAMSUNG_HEALTH_PACKAGE = "com.sec.android.app.shealth"
+    }
+}

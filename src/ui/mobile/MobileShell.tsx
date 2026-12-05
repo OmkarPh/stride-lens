@@ -4,16 +4,18 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import type { StoredActivity } from '../../core/activity/types';
 import { exchangeStravaCode } from '../../core/sync/strava';
-import { isHealthConnectSupportedPlatform } from '../../core/sync/healthConnect';
+import { isSamsungSdkSupportedPlatform } from '../../core/sync/samsungSdk';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useVideoLibraryStore } from '../../state/videoLibraryStore';
 import { useStore } from '../../state/store';
 import { recordAction } from '../../core/diagnostics/logger';
 import { ExportDialog } from '../ExportDialog';
+import { dispatchTopBackHandler, useBackHandler } from './backHandler';
 import { BottomSheet } from './BottomSheet';
 import { FlyoverTab } from './FlyoverTab';
 import { SettingsTab } from './SettingsTab';
 import { SplashOverlay } from './SplashOverlay';
+import { StatsTab } from './StatsTab';
 import { TimelineTab, type MobileTab } from './TimelineTab';
 import { UploadTab } from './UploadTab';
 import './mobile.css';
@@ -74,7 +76,7 @@ export function MobileShell() {
   const syncStrava = useActivitiesStore(s => s.syncStrava);
   const samsungConnected = useActivitiesStore(s => s.providers.samsung.connected);
   const samsungLastSyncAt = useActivitiesStore(s => s.providers.samsung.lastSyncAt);
-  const syncHealthConnect = useActivitiesStore(s => s.syncHealthConnect);
+  const syncSamsungSdk = useActivitiesStore(s => s.syncSamsungSdk);
   const garminConnected = useActivitiesStore(s => s.providers.garmin.connected);
   const garminLastSyncAt = useActivitiesStore(s => s.providers.garmin.lastSyncAt);
   const syncGarmin = useActivitiesStore(s => s.syncGarmin);
@@ -138,10 +140,37 @@ export function MobileShell() {
     };
   }, [handleStravaCode, showToast]);
 
+  const tabRef = useRef<MobileTab>(tab);
+  tabRef.current = tab;
+
+  useBackHandler(exportOpen, () => {
+    recordAction('export:close');
+    setExportOpen(false);
+  });
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void CapApp.addListener('backButton', () => {
+      if (dispatchTopBackHandler()) return;
+      if (tabRef.current !== 'timeline') {
+        setTabState('timeline');
+        recordAction('nav:tab', { tab: 'timeline', via: 'androidBack' });
+        return;
+      }
+      void CapApp.exitApp();
+    }).then(h => {
+      handle = h;
+    });
+    return () => {
+      void handle?.remove();
+    };
+  }, []);
+
   // Background incremental sync on app open when providers are connected (>5 min since last sync)
   useEffect(() => {
     if (!hydrated || autoSyncedRef.current) return;
-    if (!stravaConnected && !garminConnected && !(samsungConnected && isHealthConnectSupportedPlatform())) return;
+    if (!stravaConnected && !garminConnected && !(samsungConnected && isSamsungSdkSupportedPlatform())) return;
     autoSyncedRef.current = true;
     const now = Date.now();
     if (stravaConnected && (!stravaLastSyncAt || now - stravaLastSyncAt > 5 * 60 * 1000)) {
@@ -154,12 +183,12 @@ export function MobileShell() {
         if (added > 0) showToast(`Synced ${added} new Garmin ${added === 1 ? 'run' : 'runs'}`);
       }).catch(() => {});
     }
-    if (samsungConnected && isHealthConnectSupportedPlatform() && (!samsungLastSyncAt || now - samsungLastSyncAt > 5 * 60 * 1000)) {
-      void syncHealthConnect().then(({ added }) => {
-        if (added > 0) showToast(`Synced ${added} new Health Connect ${added === 1 ? 'run' : 'runs'}`);
+    if (samsungConnected && isSamsungSdkSupportedPlatform() && (!samsungLastSyncAt || now - samsungLastSyncAt > 5 * 60 * 1000)) {
+      void syncSamsungSdk().then(({ added }) => {
+        if (added > 0) showToast(`Synced ${added} new Samsung Health ${added === 1 ? 'run' : 'runs'}`);
       }).catch(() => {});
     }
-  }, [hydrated, stravaConnected, stravaLastSyncAt, syncStrava, garminConnected, garminLastSyncAt, syncGarmin, samsungConnected, samsungLastSyncAt, syncHealthConnect, showToast]);
+  }, [hydrated, stravaConnected, stravaLastSyncAt, syncStrava, garminConnected, garminLastSyncAt, syncGarmin, samsungConnected, samsungLastSyncAt, syncSamsungSdk, showToast]);
 
   const handleGenerateFlyover = async (activity: StoredActivity) => {
     try {
@@ -188,6 +217,9 @@ export function MobileShell() {
           )}
           {tab === 'flyover' && (
             <FlyoverTab onNavigate={setTab} onOpenExport={() => setExportOpen(true)} />
+          )}
+          {tab === 'stats' && (
+            <StatsTab onNavigate={setTab} onGenerateFlyover={handleGenerateFlyover} onToast={showToast} />
           )}
           {tab === 'upload' && (
             <UploadTab onNavigate={setTab} onToast={showToast} />
@@ -219,6 +251,15 @@ export function MobileShell() {
         >
           <svg viewBox="0 0 24 24" aria-hidden><polygon points="5 3 19 12 5 21 5 3" /></svg>
           <span>Flyover</span>
+        </button>
+
+        <button
+          className={`m-nav-item ${tab === 'stats' ? 'active' : ''}`}
+          data-testid="nav-stats"
+          onClick={() => setTab('stats')}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M18 20V10M12 20V4M6 20v-6" /></svg>
+          <span>Stats</span>
         </button>
 
         <button

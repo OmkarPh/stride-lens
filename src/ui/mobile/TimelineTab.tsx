@@ -3,8 +3,9 @@ import { Capacitor } from '@capacitor/core';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { type StoredVideoMeta, useVideoLibraryStore } from '../../state/videoLibraryStore';
 import type { ActivitySource, ActivitySport, ProviderId, StoredActivity } from '../../core/activity/types';
-import { SHOW_EXTRA_PROVIDERS } from '../../core/sync/featureFlags';
-import { isHealthConnectSupportedPlatform } from '../../core/sync/healthConnect';
+import { computeActivityPrBadges } from '../../core/activity/stats';
+import { SHOW_EXTRA_PROVIDERS, SHOW_SAMSUNG_HEALTH } from '../../core/sync/featureFlags';
+import { isSamsungSdkSupportedPlatform } from '../../core/sync/samsungSdk';
 import { BottomSheet } from './BottomSheet';
 import { BrandLogoIcon } from './BrandLogoIcon';
 import { ProviderConnectSheet } from './ProviderConnectSheet';
@@ -12,7 +13,7 @@ import { RouteThumbnail } from './RouteThumbnail';
 import { RunDetailView } from './RunDetailView';
 import { VideoPlayerSheet } from './VideoPlayerSheet';
 
-export type MobileTab = 'timeline' | 'flyover' | 'upload' | 'settings';
+export type MobileTab = 'timeline' | 'flyover' | 'stats' | 'upload' | 'settings';
 
 type DatePreset = 'all' | '7d' | '28d' | '3m' | '6m' | '1y' | 'year' | 'custom';
 
@@ -84,18 +85,20 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const removeActivity = useActivitiesStore(s => s.removeActivity);
   const syncingStrava = useActivitiesStore(s => s.syncingStrava);
   const syncStrava = useActivitiesStore(s => s.syncStrava);
-  const syncingHealthConnect = useActivitiesStore(s => s.syncingHealthConnect);
-  const syncHealthConnect = useActivitiesStore(s => s.syncHealthConnect);
+  const syncingSamsungSdk = useActivitiesStore(s => s.syncingSamsungSdk);
+  const syncSamsungSdk = useActivitiesStore(s => s.syncSamsungSdk);
   const syncingGarmin = useActivitiesStore(s => s.syncingGarmin);
   const syncGarmin = useActivitiesStore(s => s.syncGarmin);
+  const isAndroidSamsungSdk = isSamsungSdkSupportedPlatform();
   const canSyncAny =
     providers.strava.connected ||
     providers.garmin.connected ||
-    (providers.samsung.connected && isHealthConnectSupportedPlatform());
-  const isSyncing = syncingStrava || syncingHealthConnect || syncingGarmin;
+    (providers.samsung.connected && isAndroidSamsungSdk);
+  const isSyncing = syncingStrava || syncingSamsungSdk || syncingGarmin;
 
   const anyConnected = providers.strava.connected || providers.samsung.connected || providers.garmin.connected;
   const showEmpty = activities.length === 0 && !anyConnected;
+  const prBadgesByActivity = useMemo(() => computeActivityPrBadges(activities), [activities]);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [preset, setPreset] = useState<DatePreset>('all');
@@ -117,7 +120,6 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
     (window.matchMedia?.('(display-mode: standalone)').matches ||
       (navigator as unknown as { standalone?: boolean }).standalone === true),
   );
-  const isAndroidHc = isHealthConnectSupportedPlatform();
   const showAddPwa = !Capacitor.isNativePlatform() && !isStandalone;
 
   useEffect(() => {
@@ -303,22 +305,36 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
             <h3>Connect a Fitness Provider</h3>
             <p>
               {SHOW_EXTRA_PROVIDERS
-                ? <>Sync your runs directly from <b>Garmin, {isAndroidHc ? 'Health Connect' : 'Samsung Health'}, or Strava</b> to view your timeline and generate 3D flyovers.</>
-                : <>Sync your runs directly from <b>Garmin</b> to view your timeline and generate 3D flyovers.</>}
+                ? <>Sync your runs directly from <b>Garmin, Samsung Health, or Strava</b> to view your timeline and generate 3D flyovers.</>
+                : SHOW_SAMSUNG_HEALTH
+                  ? <>Sync your runs directly from <b>Garmin</b> or <b>Samsung Health</b> to view your timeline and generate 3D flyovers.</>
+                  : <>Sync your runs directly from <b>Garmin</b> to view your timeline and generate 3D flyovers.</>}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
               <button className="m-btn-outline" data-testid="empty-connect-garmin" onClick={() => setSetupProvider('garmin')}>
                 <span>Connect Garmin</span>
               </button>
+              {SHOW_SAMSUNG_HEALTH && (
+                <button
+                  className="m-btn-outline"
+                  data-testid="empty-connect-samsung"
+                  aria-disabled={!isAndroidSamsungSdk}
+                  style={!isAndroidSamsungSdk ? { opacity: 0.55 } : undefined}
+                  onClick={() => {
+                    if (!isAndroidSamsungSdk) {
+                      onToast('Samsung Health direct sync is only available in the Android app. Import a Samsung ZIP in Upload.');
+                      return;
+                    }
+                    setSetupProvider('samsung');
+                  }}
+                >
+                  <span>{isAndroidSamsungSdk ? 'Connect Samsung Health' : 'Connect Samsung Health (Android Only)'}</span>
+                </button>
+              )}
               {SHOW_EXTRA_PROVIDERS && (
-                <>
-                  <button className="m-btn-outline" data-testid="empty-connect-samsung" onClick={() => setSetupProvider('samsung')}>
-                    <span>{isAndroidHc ? 'Connect Health Connect' : 'Enable Samsung Health'}</span>
-                  </button>
-                  <button className="m-btn-outline" data-testid="empty-connect-strava" onClick={() => setSetupProvider('strava')}>
-                    <span>Connect Strava</span>
-                  </button>
-                </>
+                <button className="m-btn-outline" data-testid="empty-connect-strava" onClick={() => setSetupProvider('strava')}>
+                  <span>Connect Strava</span>
+                </button>
               )}
             </div>
             <button className="m-btn-ghost" onClick={() => onNavigate('upload')}>
@@ -335,13 +351,17 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
               {([
                 { id: 'garmin', label: 'Garmin', connectLabel: 'Connect Garmin' },
-                ...(SHOW_EXTRA_PROVIDERS
+                ...(SHOW_SAMSUNG_HEALTH
                   ? ([
                       {
                         id: 'samsung',
-                        label: isAndroidHc ? 'Health Connect' : 'Samsung Health',
-                        connectLabel: isAndroidHc ? 'Connect Health Connect' : 'Enable Samsung Health',
+                        label: 'Samsung Health',
+                        connectLabel: isAndroidSamsungSdk ? 'Connect Samsung Health' : 'Connect Samsung Health (Android Only)',
                       },
+                    ] as const)
+                  : []),
+                ...(SHOW_EXTRA_PROVIDERS
+                  ? ([
                       { id: 'strava', label: 'Strava', connectLabel: 'Connect Strava' },
                     ] as const)
                   : []),
@@ -381,12 +401,21 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     </div>
                   );
                 }
+                const isSamsungWebDisabled = p.id === 'samsung' && !isAndroidSamsungSdk;
                 return (
                   <button
                     key={p.id}
                     className="m-btn-outline"
                     data-testid={`no-runs-connect-${p.id}`}
-                    onClick={() => setSetupProvider(p.id)}
+                    aria-disabled={isSamsungWebDisabled}
+                    style={isSamsungWebDisabled ? { opacity: 0.55 } : undefined}
+                    onClick={() => {
+                      if (isSamsungWebDisabled) {
+                        onToast('Samsung Health direct sync is only available in the Android app. Import a Samsung ZIP in Upload.');
+                        return;
+                      }
+                      setSetupProvider(p.id);
+                    }}
                   >
                     <span>{p.connectLabel}</span>
                   </button>
@@ -436,8 +465,8 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     onClick={() => {
                       if (providers.strava.connected) void syncStrava().catch(() => {});
                       if (providers.garmin.connected) void syncGarmin().catch(() => {});
-                      if (providers.samsung.connected && isHealthConnectSupportedPlatform()) {
-                        void syncHealthConnect({ promptRouteConsent: true }).catch(() => {});
+                      if (providers.samsung.connected && isAndroidSamsungSdk) {
+                        void syncSamsungSdk().catch(() => {});
                       }
                     }}
                   >
@@ -541,6 +570,26 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                         </button>
                       </div>
                     )}
+                    {(() => {
+                      const badges = prBadgesByActivity.get(act.id);
+                      if (!badges || badges.length === 0) return null;
+                      const shown = badges.slice(0, 2);
+                      const extra = badges.length - shown.length;
+                      return (
+                        <div className="m-pr-strip" data-testid="timeline-pr-strip">
+                          {shown.map(b => {
+                            const medal = b.rank === 1 ? '🥇' : b.rank === 2 ? '🥈' : '🥉';
+                            const label = b.rank === 1 ? `${b.badge} PR` : `${b.badge} #${b.rank}`;
+                            return (
+                              <span key={b.categoryId} className={`m-pr-pill rank-${b.rank}`}>
+                                {medal} {label} · {b.valueLabel}
+                              </span>
+                            );
+                          })}
+                          {extra > 0 && <span className="m-pr-pill">+{extra} more</span>}
+                        </div>
+                      );
+                    })()}
                     <div className="m-run-stats">
                       <div className="m-stat-col">
                         <b>{formatDuration(act.durationSec)}</b>

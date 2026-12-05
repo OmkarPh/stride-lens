@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { StoredActivity } from '../../core/activity/types';
+import { computeActivityPrBadges } from '../../core/activity/stats';
 import { haversineMeters } from '../../core/activity/dedup';
 import { computeZoneBreakdown } from '../../core/activity/zones';
 import type { RawArrays } from '../../core/track/pipeline';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { useBackHandler } from './backHandler';
 import { InteractiveRouteMap } from './InteractiveRouteMap';
 
 interface Props {
   activity: StoredActivity;
+  backLabel?: string;
   onBack: () => void;
   onGenerateFlyover: (activity: StoredActivity) => void;
   onRequestRemove: (activity: StoredActivity) => void;
@@ -138,10 +141,16 @@ function MiniSeriesChart({
   );
 }
 
-export function RunDetailView({ activity, onBack, onGenerateFlyover, onRequestRemove }: Props) {
+export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGenerateFlyover, onRequestRemove }: Props) {
+  useBackHandler(true, onBack);
+  const activities = useActivitiesStore(s => s.activities);
   const loadActivityStreams = useActivitiesStore(s => s.loadActivityStreams);
   const renameActivity = useActivitiesStore(s => s.renameActivity);
   const hrZoneConfig = useActivitiesStore(s => s.hrZoneConfig);
+  const prBadges = useMemo(
+    () => computeActivityPrBadges(activities).get(activity.id) ?? [],
+    [activities, activity.id]
+  );
 
   const [streams, setStreams] = useState<RawArrays | null>(null);
   const [editing, setEditing] = useState(false);
@@ -204,7 +213,7 @@ export function RunDetailView({ activity, onBack, onGenerateFlyover, onRequestRe
             <line x1="19" y1="12" x2="5" y2="12" />
             <polyline points="12 19 5 12 12 5" />
           </svg>
-          <span>Timeline</span>
+          <span>{backLabel}</span>
         </button>
         <span className={`m-src-tag ${activity.source}`}>{activity.source.toUpperCase()}</span>
       </header>
@@ -283,6 +292,25 @@ export function RunDetailView({ activity, onBack, onGenerateFlyover, onRequestRe
             </button>
           </div>
         </div>
+
+        {prBadges.length > 0 && (
+          <div className="m-detail-pr-card" data-testid="run-detail-pr-card">
+            <p className="m-stats-label" style={{ color: '#FFC800' }}>Personal Records</p>
+            {prBadges.map(b => {
+              const medal = b.rank === 1 ? '🥇' : b.rank === 2 ? '🥈' : '🥉';
+              const rankText = b.rank === 1 ? 'All-Time #1' : b.rank === 2 ? 'All-Time #2' : 'All-Time #3';
+              return (
+                <div className="m-detail-pr-row" key={b.categoryId}>
+                  <span>
+                    {medal} <b>{b.title}</b>{' '}
+                    <span style={{ color: 'var(--muted)', fontSize: 11 }}>({rankText})</span>
+                  </span>
+                  <b style={{ fontFamily: 'Oswald, Inter, sans-serif', fontSize: 16 }}>{b.valueLabel}</b>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Detailed Metrics Grid */}
         <div style={{
