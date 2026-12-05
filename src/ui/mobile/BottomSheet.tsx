@@ -5,10 +5,11 @@ interface Props {
   open: boolean;
   onClose: () => void;
   testId?: string;
+  disableDrag?: boolean;
   children: ReactNode;
 }
 
-export function BottomSheet({ open, onClose, testId, children }: Props) {
+export function BottomSheet({ open, onClose, testId, disableDrag = false, children }: Props) {
   useBackHandler(open, onClose);
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
@@ -51,6 +52,10 @@ export function BottomSheet({ open, onClose, testId, children }: Props) {
   };
 
   const onTouchStart = (e: React.TouchEvent) => {
+    if (disableDrag) {
+      canDrag.current = false;
+      return;
+    }
     const el = sheetRef.current;
     // Allow drag-down if sheet is scrolled to top or touch starts near handle
     const atTop = !el || el.scrollTop <= 1;
@@ -94,9 +99,9 @@ export function BottomSheet({ open, onClose, testId, children }: Props) {
         ref={sheetRef}
         className={`m-sheet ${closing ? 'closing' : ''}`}
         data-testid={testId}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
+        onTouchStart={disableDrag ? undefined : onTouchStart}
+        onTouchMove={disableDrag ? undefined : onTouchMove}
+        onTouchEnd={disableDrag ? undefined : onTouchEnd}
         style={
           dragging
             ? { transform: `translateY(${dragY}px)`, transition: 'none' }

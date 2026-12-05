@@ -167,28 +167,48 @@ export function MobileShell() {
     };
   }, []);
 
-  // Background incremental sync on app open when providers are connected (>5 min since last sync)
-  useEffect(() => {
-    if (!hydrated || autoSyncedRef.current) return;
-    if (!stravaConnected && !garminConnected && !(samsungConnected && isSamsungSdkSupportedPlatform())) return;
-    autoSyncedRef.current = true;
+  // Background incremental sync on app open (>5 min) and every >10 min while open / resumed
+  const runAutoSync = useCallback((minAgeMs: number) => {
     const now = Date.now();
-    if (stravaConnected && (!stravaLastSyncAt || now - stravaLastSyncAt > 5 * 60 * 1000)) {
+    if (stravaConnected && (!stravaLastSyncAt || now - stravaLastSyncAt > minAgeMs)) {
       void syncStrava().then(({ added }) => {
         if (added > 0) showToast(`Synced ${added} new Strava ${added === 1 ? 'run' : 'runs'}`);
       }).catch(() => {});
     }
-    if (garminConnected && (!garminLastSyncAt || now - garminLastSyncAt > 5 * 60 * 1000)) {
+    if (garminConnected && (!garminLastSyncAt || now - garminLastSyncAt > minAgeMs)) {
       void syncGarmin().then(({ added }) => {
         if (added > 0) showToast(`Synced ${added} new Garmin ${added === 1 ? 'run' : 'runs'}`);
       }).catch(() => {});
     }
-    if (samsungConnected && isSamsungSdkSupportedPlatform() && (!samsungLastSyncAt || now - samsungLastSyncAt > 5 * 60 * 1000)) {
+    if (samsungConnected && isSamsungSdkSupportedPlatform() && (!samsungLastSyncAt || now - samsungLastSyncAt > minAgeMs)) {
       void syncSamsungSdk().then(({ added }) => {
         if (added > 0) showToast(`Synced ${added} new Samsung Health ${added === 1 ? 'run' : 'runs'}`);
       }).catch(() => {});
     }
-  }, [hydrated, stravaConnected, stravaLastSyncAt, syncStrava, garminConnected, garminLastSyncAt, syncGarmin, samsungConnected, samsungLastSyncAt, syncSamsungSdk, showToast]);
+  }, [stravaConnected, stravaLastSyncAt, syncStrava, garminConnected, garminLastSyncAt, syncGarmin, samsungConnected, samsungLastSyncAt, syncSamsungSdk, showToast]);
+
+  useEffect(() => {
+    if (!hydrated || autoSyncedRef.current) return;
+    if (!stravaConnected && !garminConnected && !(samsungConnected && isSamsungSdkSupportedPlatform())) return;
+    autoSyncedRef.current = true;
+    runAutoSync(5 * 60 * 1000);
+  }, [hydrated, stravaConnected, garminConnected, samsungConnected, runAutoSync]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const TEN_MIN_MS = 10 * 60 * 1000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') runAutoSync(TEN_MIN_MS);
+    }, TEN_MIN_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') runAutoSync(TEN_MIN_MS);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [hydrated, runAutoSync]);
 
   const handleGenerateFlyover = async (activity: StoredActivity) => {
     try {
@@ -272,7 +292,7 @@ export function MobileShell() {
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" y1="3" x2="12" y2="15" />
           </svg>
-          <span>Upload</span>
+          <span>Import</span>
         </button>
 
         <button

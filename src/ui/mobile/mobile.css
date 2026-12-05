@@ -1062,11 +1062,13 @@
   top: calc(58px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: calc(100vw - 28px);
   z-index: 120;
   overflow: hidden;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 9px 15px 11px;
   border-radius: 14px;
@@ -1077,8 +1079,11 @@
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
   pointer-events: none;
   animation: mToastSlideDown 0.22s cubic-bezier(0.2, 0.9, 0.2, 1);
 }
@@ -1314,10 +1319,22 @@
   display: grid;
   gap: 8px;
   align-items: end;
-  height: 108px;
+  min-height: 112px;
   margin-top: 14px;
   padding-top: 10px;
   border-top: 1px dashed var(--line);
+}
+
+.m-stats-bars.dense {
+  gap: 3px;
+}
+
+.m-stats-bars.dense .m-stats-bar-val {
+  font-size: 8.5px;
+}
+
+.m-stats-bars.dense .m-stats-bar-day {
+  font-size: 8.5px;
 }
 
 .m-stats-bar-col {
@@ -1325,7 +1342,7 @@
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  height: 100%;
+  min-width: 0;
   justify-content: flex-end;
 }
 
@@ -1524,9 +1541,9 @@
 }
 
 .m-stats-rank.rank-3 {
-  background: rgba(255, 90, 31, 0.16);
-  color: #FF5A1F;
-  border-color: rgba(255, 90, 31, 0.4);
+  background: rgba(196, 154, 108, 0.06);
+  color: #B89373;
+  border-color: rgba(196, 154, 108, 0.20);
 }
 
 /* PR Medal Pills on Timeline Cards & Run Detail View */
@@ -1563,9 +1580,9 @@
 }
 
 .m-pr-pill.rank-3 {
-  background: rgba(255, 90, 31, 0.14);
-  color: #FF5A1F;
-  border-color: rgba(255, 90, 31, 0.35);
+  background: rgba(196, 154, 108, 0.06);
+  color: #B89373;
+  border-color: rgba(196, 154, 108, 0.20);
 }
 
 [data-theme="light"] .m-pr-pill.rank-1 {
@@ -1577,6 +1594,12 @@
 [data-theme="light"] .m-pr-pill.rank-2 {
   color: #475569;
   background: rgba(148, 163, 184, 0.2);
+}
+
+[data-theme="light"] .m-pr-pill.rank-3 {
+  color: #8C6239;
+  background: rgba(180, 120, 60, 0.06);
+  border-color: rgba(180, 120, 60, 0.22);
 }
 
 .m-detail-pr-card {
@@ -1595,4 +1618,539 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 12.5px;
+}
+
+/* HR Zones Multi-Thumb Slider Sheet */
+.m-hr-input-box {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m-hr-num-input {
+  width: 58px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 6px;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.m-hr-reset-btn {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.m-hr-multi-wrap {
+  position: relative;
+  padding: 26px 0 10px;
+  user-select: none;
+  touch-action: none;
+}
+
+.m-hr-track-thick {
+  position: relative;
+  height: 26px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  border: 1px solid var(--line);
+}
+
+.m-hr-thumb-pill {
+  position: absolute;
+  top: 19px;
+  width: 16px;
+  height: 40px;
+  margin-left: -8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #0B0D11;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  cursor: ew-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  touch-action: none;
+}
+
+.m-hr-thumb-pill::after {
+  content: '';
+  width: 2px;
+  height: 14px;
+  border-radius: 2px;
+  background: #64748B;
+}
+
+.m-hr-thumb-pill.active {
+  transform: scale(1.08);
+  border-color: var(--accent);
+}
+
+.m-hr-thumb-tag {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.m-hr-zone-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+
+.m-inline-link-btn {
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  color: var(--accent);
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.m-units-proto-sheet {
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.m-units-proto-list {
+  display: grid;
+  gap: 10px;
+}
+
+.m-units-proto-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.m-units-proto-card-col {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.m-units-proto-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.m-units-proto-meta b {
+  font-size: 13px;
+}
+
+.m-units-proto-meta span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Variation 1: Sliding Pill */
+.m-up-pill {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 136px;
+  flex-shrink: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.m-up-pill-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  height: calc(100% - 6px);
+  border-radius: 999px;
+  background: var(--accent);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.m-up-pill-thumb.right {
+  transform: translateX(100%);
+}
+
+.m-up-pill button {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 0;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.m-up-pill button.active {
+  color: #fff;
+}
+
+/* Variation 2: Tactile Track Switch */
+.m-up-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 78px;
+  height: 34px;
+  flex-shrink: 0;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.m-up-switch.imperial {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.m-up-switch-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  z-index: 1;
+  color: var(--muted);
+}
+
+.m-up-switch.metric .m-up-switch-lbl.left,
+.m-up-switch.imperial .m-up-switch-lbl.right {
+  color: #fff;
+}
+
+.m-up-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 34px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.m-up-switch.imperial .m-up-switch-knob {
+  transform: translateX(36px);
+}
+
+/* Variation 3: Tap-to-Swap Chip */
+.m-up-swap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 6px 11px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.m-up-swap-badge {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.m-up-swap-text {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.m-up-swap-ico {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Variation 4: Dual Detail Cards */
+.m-up-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.m-up-card {
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  display: grid;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.m-up-card.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+}
+
+.m-up-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.m-up-card-top b {
+  font-size: 13px;
+}
+
+.m-up-card span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.m-up-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* Variation 5: Accent Dot Rocker */
+.m-up-rocker {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.m-up-rocker button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+
+.m-up-rocker button + button {
+  border-left: 1px solid var(--line);
+}
+
+.m-up-rocker button i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted);
+  opacity: 0.35;
+}
+
+.m-up-rocker button.active {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+
+.m-up-rocker button.active i {
+  background: var(--accent);
+  opacity: 1;
+}
+
+
+.m-units-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 80px;
+  height: 34px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+
+.m-units-switch.imperial {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.m-units-switch-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  z-index: 1;
+  color: var(--muted);
+  transition: color 0.2s;
+}
+
+.m-units-switch.metric .m-units-switch-lbl.left,
+.m-units-switch.imperial .m-units-switch-lbl.right {
+  color: #fff;
+}
+
+.m-units-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 35px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.m-units-switch.imperial .m-units-switch-knob {
+  transform: translateX(37px);
+}
+
+
+.m-runcard-layout {
+  display: grid;
+  gap: 12px;
+}
+
+.m-runcard-preview {
+  width: min(210px, 60vw);
+  margin: 0 auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background-image:
+    linear-gradient(45deg, #1b2230 25%, transparent 25%),
+    linear-gradient(-45deg, #1b2230 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1b2230 75%),
+    linear-gradient(-45deg, transparent 75%, #1b2230 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-color: #111621;
+}
+
+.m-runcard-preview.square {
+  width: min(240px, 68vw);
+  aspect-ratio: 1 / 1;
+}
+
+.m-runcard-preview canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.m-runcard-scroll-opts {
+  display: grid;
+  gap: 8px;
+}
+
+.m-runcard-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.m-runcard-tpl-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.m-runcard-tpl-chip {
+  flex: 0 0 auto;
+  width: 152px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--fg);
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.m-runcard-tpl-chip.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+}
+
+.m-runcard-tpl-chip b {
+  font-size: 12px;
+}
+
+.m-runcard-tpl-chip span {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.m-runcard-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.m-runcard-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.m-runcard-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }

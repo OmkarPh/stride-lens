@@ -40,14 +40,14 @@ export const EXPORT_ANIMATIONS: ExportAnimationItem[] = [
           </g>
           {/* Torso & Head */}
           <line x1="0" y1="0" x2="0" y2="18" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-          <circle cx="0" cy="-6" r="4.8" fill="#fff" />
+          <circle cx="0" cy="-6" r="4.8" fill="#ff5a1f" />
           {/* Right Leg (front) */}
           <g transform="translate(0,18)">
             <g style={{ transformOrigin: '0px 0px', animation: 'slArtRULeg 0.6s infinite ease-in-out' }}>
-              <line x1="0" y1="0" x2="0" y2="13" stroke="#ff5a1f" strokeWidth="2.8" strokeLinecap="round" />
+              <line x1="0" y1="0" x2="0" y2="13" stroke="#2ed47a" strokeWidth="2.8" strokeLinecap="round" />
               <g transform="translate(0,13)">
                 <g style={{ transformOrigin: '0px 0px', animation: 'slArtRLLeg 0.6s infinite ease-in-out' }}>
-                  <line x1="0" y1="0" x2="0" y2="12" stroke="#ff5a1f" strokeWidth="2.6" strokeLinecap="round" />
+                  <line x1="0" y1="0" x2="0" y2="12" stroke="#2ed47a" strokeWidth="2.6" strokeLinecap="round" />
                 </g>
               </g>
             </g>

@@ -29,7 +29,7 @@ export function SplashOverlay() {
             </g>
           </svg>
         </div>
-        <div className="m-splash-title">StrideLens</div>
+        <div className="m-splash-title">Stride Lens</div>
       </div>
     </div>
   );

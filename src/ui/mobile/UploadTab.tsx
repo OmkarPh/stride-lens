@@ -4,7 +4,9 @@ import { parseUploadedFile } from '../../core/activity/parsers';
 import type { ParsedActivityCandidate } from '../../core/activity/types';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useStore } from '../../state/store';
+import { distUnit, eleUnit, formatDistanceValue, formatElevationValue } from '../../core/util/units';
 import { BottomSheet } from './BottomSheet';
+import { ConnectedProvidersCard } from './ConnectedProvidersCard';
 import type { MobileTab } from './TimelineTab';
 
 interface Props {
@@ -25,6 +27,7 @@ export function UploadTab({ onNavigate, onToast }: Props) {
   const addActivities = useActivitiesStore(s => s.addActivities);
   const setActiveActivityId = useActivitiesStore(s => s.setActiveActivityId);
   const loadRawArrays = useStore(s => s.loadRawArrays);
+  const units = useStore(s => s.layout.units);
 
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +135,13 @@ export function UploadTab({ onNavigate, onToast }: Props) {
       />
 
       <div className="m-scroll">
+        <ConnectedProvidersCard
+          title="Auto-Sync"
+          onNavigate={onNavigate}
+          onToast={onToast}
+        />
+
+        <div className="m-settings-title" style={{ marginTop: 4 }}>Manual File Import</div>
         <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
           Select your workout files from phone storage, Downloads, Google Drive, or iCloud. All parsing and deduplication runs locally on your device.
         </p>
@@ -256,7 +266,7 @@ export function UploadTab({ onNavigate, onToast }: Props) {
                       )}
                     </b>
                     <p style={{ fontSize: 11, color: 'var(--muted)', margin: '2px 0 0' }}>
-                      {(item.distanceMeters / 1000).toFixed(2)} km • {fmtDur(item.durationSec)}
+                      {formatDistanceValue(item.distanceMeters, units, 2)} {distUnit(units)} • {fmtDur(item.durationSec)}
                       {item.isDuplicate && item.duplicateOf ? ` • Already in timeline (${item.duplicateOf.source})` : ''}
                     </p>
                   </div>
@@ -293,7 +303,7 @@ export function UploadTab({ onNavigate, onToast }: Props) {
               <div>
                 <b style={{ fontSize: 15 }}>{singleCandidate.name}</b>
                 <p style={{ fontSize: 11, color: 'var(--muted)', margin: '2px 0 0' }}>
-                  {(singleCandidate.distanceMeters / 1000).toFixed(2)} km • +{singleCandidate.elevationGainMeters}m • {fmtDur(singleCandidate.durationSec)}
+                  {formatDistanceValue(singleCandidate.distanceMeters, units, 2)} {distUnit(units)} • +{formatElevationValue(singleCandidate.elevationGainMeters, units)}{eleUnit(units)} • {fmtDur(singleCandidate.durationSec)}
                 </p>
               </div>
               <span style={{

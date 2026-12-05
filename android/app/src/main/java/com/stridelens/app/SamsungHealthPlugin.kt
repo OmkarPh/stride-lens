@@ -149,10 +149,7 @@ class SamsungHealthPlugin : Plugin() {
                     call.reject(e.errorMessage ?: e.message ?: "Samsung Health platform error")
                 }
             } catch (e: AuthorizationException) {
-                call.reject(
-                    "Samsung Health authorization failed (${e.errorMessage ?: e.message ?: e.errorCode}). " +
-                        "Ensure Developer Mode is enabled in Samsung Health > Settings > About Samsung Health."
-                )
+                call.reject(formatAuthError(e))
             } catch (e: HealthDataException) {
                 call.reject(e.errorMessage ?: e.message ?: "Samsung Health error (${e.errorCode})")
             } catch (e: Exception) {
@@ -169,6 +166,10 @@ class SamsungHealthPlugin : Plugin() {
         }
 
         val sinceEpochMs = call.getDouble("sinceEpochMs")?.toLong()
+        val startEpochMs = call.getDouble("startEpochMs")?.toLong()
+        val endEpochMs = call.getDouble("endEpochMs")?.toLong()
+        val inputPageToken = call.getString("pageToken")?.takeIf { it.isNotEmpty() }
+        val pageSize = (call.getInt("pageSize") ?: 20).coerceIn(1, 50)
 
         scope.launch {
             try {
@@ -180,96 +181,110 @@ class SamsungHealthPlugin : Plugin() {
                 }
 
                 val sessionsArray = JSArray()
-                var pageToken: String? = null
+                var skippedNoRoute = 0
 
-                do {
-                    val builder = DataTypes.EXERCISE.readDataRequestBuilder
-                        .setOrdering(Ordering.DESC)
-                        .setPageSize(100)
-                    if (sinceEpochMs != null) {
-                        builder.setInstantTimeFilter(InstantTimeFilter.since(Instant.ofEpochMilli(sinceEpochMs)))
-                    }
-                    if (pageToken != null) {
-                        builder.setPageToken(pageToken)
-                    }
+                val builder = DataTypes.EXERCISE.readDataRequestBuilder
+                    .setOrdering(Ordering.DESC)
+                    .setPageSize(pageSize)
+                if (startEpochMs != null && endEpochMs != null) {
+                    builder.setInstantTimeFilter(
+                        InstantTimeFilter.of(Instant.ofEpochMilli(startEpochMs), Instant.ofEpochMilli(endEpochMs))
+                    )
+                } else if (sinceEpochMs != null) {
+                    builder.setInstantTimeFilter(InstantTimeFilter.since(Instant.ofEpochMilli(sinceEpochMs)))
+                }
+                if (inputPageToken != null) {
+                    builder.setPageToken(inputPageToken)
+                }
 
-                    val response = store.readData(builder.build())
-                    for (point in response.dataList) {
-                        val uid = point.uid ?: continue
-                        val topType = point.getValue(DataType.ExerciseType.EXERCISE_TYPE)
-                        val topTitle = point.getValue(DataType.ExerciseType.CUSTOM_TITLE)
-                        val sessions = point.getValue(DataType.ExerciseType.SESSIONS) ?: continue
+                val response = store.readData(builder.build())
+                for (point in response.dataList) {
+                    val uid = point.uid ?: continue
+                    val topType = point.getValue(DataType.ExerciseType.EXERCISE_TYPE)
+                    val topTitle = point.getValue(DataType.ExerciseType.CUSTOM_TITLE)
+                    val sessions = point.getValue(DataType.ExerciseType.SESSIONS) ?: continue
 
-                        for ((idx, session) in sessions.withIndex()) {
-                            val startMs = (session.startTime ?: point.startTime)?.toEpochMilli() ?: continue
-                            val endMs = (session.endTime ?: point.endTime)?.toEpochMilli() ?: startMs
+                    for ((idx, session) in sessions.withIndex()) {
+                        val sessionId = if (sessions.size == 1) uid else "$uid-$idx"
+                        val startMs = (session.startTime ?: point.startTime)?.toEpochMilli() ?: continue
+                        val endMs = (session.endTime ?: point.endTime)?.toEpochMilli() ?: startMs
 
-                            val route = session.route ?: emptyList()
-                            if (route.size < 2) continue
-                            val locationsArray = JSArray()
-                            for (loc in route) {
-                                val ts = loc.timestamp?.toEpochMilli() ?: startMs
-                                val obj = JSObject().apply {
-                                    put("timeMs", ts.toDouble())
-                                    put("lat", loc.latitude.toDouble())
-                                    put("lon", loc.longitude.toDouble())
-                                    loc.altitude?.let { put("ele", it.toDouble()) }
-                                }
-                                locationsArray.put(obj)
-                            }
-
-                            val hrArray = JSArray()
-                            val logs = session.log ?: emptyList()
-                            for (log in logs) {
-                                val hr = log.heartRate ?: continue
-                                if (hr <= 0f) continue
-                                val ts = log.timestamp?.toEpochMilli() ?: startMs
-                                val obj = JSObject().apply {
-                                    put("timeMs", ts.toDouble())
-                                    put("bpm", hr.toDouble())
-                                }
-                                hrArray.put(obj)
-                            }
-
-                            val sessionId = if (sessions.size == 1) uid else "$uid-$idx"
-                            val exerciseTypeName = (session.exerciseType ?: topType)?.name ?: "UNDEFINED"
-                            val title = session.customTitle?.takeIf { it.isNotBlank() }
-                                ?: topTitle?.takeIf { it.isNotBlank() }
-                                ?: ""
-
-                            val item = JSObject().apply {
-                                put("id", sessionId)
-                                put("title", title)
-                                put("exerciseType", exerciseTypeName)
-                                put("startTimeMs", startMs.toDouble())
-                                put("endTimeMs", endMs.toDouble())
-                                put("distanceMeters", (session.distance ?: 0f).toDouble())
-                                put("elevationGainMeters", (session.altitudeGain ?: 0f).toDouble())
-                                put("calories", session.calories.toDouble())
-                                put("locations", locationsArray)
-                                put("heartRateSamples", hrArray)
-                            }
-                            sessionsArray.put(item)
+                        val exerciseTypeName = (session.exerciseType ?: topType)?.name ?: "UNDEFINED"
+                        val route = session.route ?: emptyList()
+                        if (route.size < 2) {
+                            skippedNoRoute++
+                            continue
                         }
-                    }
+                        val locationsArray = JSArray()
+                        for (loc in route) {
+                            val ts = loc.timestamp?.toEpochMilli() ?: startMs
+                            val obj = JSObject().apply {
+                                put("timeMs", ts.toDouble())
+                                put("lat", loc.latitude.toDouble())
+                                put("lon", loc.longitude.toDouble())
+                                loc.altitude?.let { put("ele", it.toDouble()) }
+                            }
+                            locationsArray.put(obj)
+                        }
 
-                    pageToken = response.pageToken
-                } while (pageToken != null)
+                        val hrArray = JSArray()
+                        val logs = session.log ?: emptyList()
+                        for (log in logs) {
+                            val hr = log.heartRate ?: continue
+                            if (hr <= 0f) continue
+                            val ts = log.timestamp?.toEpochMilli() ?: startMs
+                            val obj = JSObject().apply {
+                                put("timeMs", ts.toDouble())
+                                put("bpm", hr.toDouble())
+                            }
+                            hrArray.put(obj)
+                        }
+
+                        val title = session.customTitle?.takeIf { it.isNotBlank() }
+                            ?: topTitle?.takeIf { it.isNotBlank() }
+                            ?: ""
+
+                        val item = JSObject().apply {
+                            put("id", sessionId)
+                            put("title", title)
+                            put("exerciseType", exerciseTypeName)
+                            put("startTimeMs", startMs.toDouble())
+                            put("endTimeMs", endMs.toDouble())
+                            put("distanceMeters", (session.distance ?: 0f).toDouble())
+                            put("elevationGainMeters", (session.altitudeGain ?: 0f).toDouble())
+                            put("calories", session.calories.toDouble())
+                            put("locations", locationsArray)
+                            put("heartRateSamples", hrArray)
+                        }
+                        sessionsArray.put(item)
+                    }
+                }
 
                 val result = JSObject().apply {
                     put("sessions", sessionsArray)
+                    put("skippedNoRoute", skippedNoRoute)
+                    response.pageToken?.takeIf { it.isNotEmpty() }?.let { put("nextPageToken", it) }
                 }
                 call.resolve(result)
             } catch (e: AuthorizationException) {
-                call.reject(
-                    "Samsung Health authorization failed (${e.errorMessage ?: e.message ?: e.errorCode}). " +
-                        "Ensure Developer Mode is enabled in Samsung Health."
-                )
+                call.reject(formatAuthError(e))
             } catch (e: HealthDataException) {
                 call.reject(e.errorMessage ?: e.message ?: "Failed to read Samsung Health exercises")
             } catch (e: Exception) {
                 call.reject(e.message ?: "Failed to read Samsung Health exercises")
             }
+        }
+    }
+
+    private fun formatAuthError(e: AuthorizationException): String {
+        val detail = e.errorMessage ?: e.message ?: e.errorCode.toString()
+        return if (
+            detail.contains("policy", ignoreCase = true) ||
+            detail.contains("developer", ignoreCase = true)
+        ) {
+            "Developer Mode isn't enabled in Samsung Health. Turn it on in Samsung Health > Settings > About Samsung Health and retry."
+        } else {
+            "Samsung Health authorization failed ($detail). Please check permissions and retry."
         }
     }
 

@@ -38,10 +38,24 @@ export interface SamsungAvailabilityResult {
   reason?: string;
 }
 
+interface SamsungReadSessionsOpts {
+  sinceEpochMs?: number;
+  startEpochMs?: number;
+  endEpochMs?: number;
+  pageToken?: string;
+  pageSize?: number;
+}
+
+interface SamsungReadSessionsResponse {
+  sessions: SamsungExerciseSession[];
+  nextPageToken?: string;
+  skippedNoRoute?: number;
+}
+
 interface SamsungHealthPluginInterface {
   checkAvailability(): Promise<SamsungAvailabilityResult>;
   requestSamsungPermissions(): Promise<{ granted: boolean }>;
-  readExerciseSessions(opts?: { sinceEpochMs?: number }): Promise<{ sessions: SamsungExerciseSession[] }>;
+  readExerciseSessions(opts?: SamsungReadSessionsOpts): Promise<SamsungReadSessionsResponse>;
 }
 
 const SamsungHealthPlugin = registerPlugin<SamsungHealthPluginInterface>('SamsungHealth');
@@ -181,30 +195,84 @@ export interface SamsungSdkSyncResult {
   skippedNoRoute: number;
 }
 
-export async function fetchSamsungSdkActivities(sinceEpochMs?: number): Promise<SamsungSdkSyncResult> {
+const SAMSUNG_FULL_SYNC_WINDOW_MS = 365 * 86_400_000;
+const SAMSUNG_FULL_SYNC_MIN_EPOCH_MS = Date.UTC(2016, 0, 1);
+
+export async function fetchSamsungSdkActivitiesBatched(opts?: {
+  sinceEpochMs?: number;
+  pageSize?: number;
+  onBatch?: (batch: SamsungSdkSyncResult) => Promise<void> | void;
+}): Promise<SamsungSdkSyncResult> {
   if (!isSamsungSdkSupportedPlatform()) {
     throw new Error('Samsung Health SDK is only available in the Android app.');
   }
 
-  const { sessions } = await SamsungHealthPlugin.readExerciseSessions(
-    sinceEpochMs ? { sinceEpochMs } : undefined
-  );
-
-  const candidates: ParsedActivityCandidate[] = [];
+  const pageSize = opts?.pageSize ?? 20;
+  const seenIds = new Set<string>();
+  const allCandidates: ParsedActivityCandidate[] = [];
+  let totalSessions = 0;
   let skippedNoRoute = 0;
 
-  for (const s of sessions) {
-    const candidate = samsungSessionToCandidate(s);
-    if (candidate) {
-      candidates.push(candidate);
-    } else {
-      skippedNoRoute++;
+  const processPage = async (res: SamsungReadSessionsResponse) => {
+    const batchCandidates: ParsedActivityCandidate[] = [];
+    let batchSkipped = res.skippedNoRoute ?? 0;
+    for (const s of res.sessions ?? []) {
+      if (seenIds.has(s.id)) continue;
+      seenIds.add(s.id);
+      totalSessions++;
+      const candidate = samsungSessionToCandidate(s);
+      if (candidate) {
+        batchCandidates.push(candidate);
+        allCandidates.push(candidate);
+      } else {
+        batchSkipped++;
+      }
+    }
+    skippedNoRoute += batchSkipped;
+    if (batchCandidates.length > 0 && opts?.onBatch) {
+      await opts.onBatch({
+        candidates: batchCandidates,
+        totalSessions: res.sessions?.length ?? 0,
+        skippedNoRoute: batchSkipped,
+      });
+    }
+  };
+
+  const readPaged = async (baseOpts: SamsungReadSessionsOpts) => {
+    let pageToken: string | undefined;
+    do {
+      const res = await SamsungHealthPlugin.readExerciseSessions({
+        ...baseOpts,
+        pageSize,
+        ...(pageToken ? { pageToken } : {}),
+      });
+      await processPage(res);
+      pageToken = res.nextPageToken || undefined;
+      if (pageToken) {
+        await new Promise(r => setTimeout(r, 0));
+      }
+    } while (pageToken);
+  };
+
+  if (opts?.sinceEpochMs !== undefined) {
+    await readPaged({ sinceEpochMs: opts.sinceEpochMs });
+  } else {
+    let winEnd = Date.now() + 86_400_000;
+    while (winEnd > SAMSUNG_FULL_SYNC_MIN_EPOCH_MS) {
+      const winStart = Math.max(SAMSUNG_FULL_SYNC_MIN_EPOCH_MS, winEnd - SAMSUNG_FULL_SYNC_WINDOW_MS);
+      await readPaged({ startEpochMs: winStart, endEpochMs: winEnd });
+      winEnd = winStart;
+      await new Promise(r => setTimeout(r, 0));
     }
   }
 
   return {
-    candidates,
-    totalSessions: sessions.length,
-    skippedNoRoute
+    candidates: allCandidates,
+    totalSessions,
+    skippedNoRoute,
   };
+}
+
+export async function fetchSamsungSdkActivities(sinceEpochMs?: number): Promise<SamsungSdkSyncResult> {
+  return fetchSamsungSdkActivitiesBatched({ sinceEpochMs });
 }

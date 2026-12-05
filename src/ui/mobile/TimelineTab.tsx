@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { useStore } from '../../state/store';
+import { eleUnit, formatElevationValue, formatPaceFromSecPerKm } from '../../core/util/units';
 import { type StoredVideoMeta, useVideoLibraryStore } from '../../state/videoLibraryStore';
 import type { ActivitySource, ActivitySport, ProviderId, StoredActivity } from '../../core/activity/types';
+import type { RawArrays } from '../../core/track/pipeline';
 import { computeActivityPrBadges } from '../../core/activity/stats';
+import { computeRunHealth, type RunHealthSummary } from '../../core/activity/trainingLoad';
 import { SHOW_EXTRA_PROVIDERS, SHOW_SAMSUNG_HEALTH } from '../../core/sync/featureFlags';
 import { isSamsungSdkSupportedPlatform } from '../../core/sync/samsungSdk';
 import { BottomSheet } from './BottomSheet';
 import { BrandLogoIcon } from './BrandLogoIcon';
 import { ProviderConnectSheet } from './ProviderConnectSheet';
 import { RouteThumbnail } from './RouteThumbnail';
+import { RunCardSheet } from './RunCardSheet';
 import { RunDetailView } from './RunDetailView';
 import { VideoPlayerSheet } from './VideoPlayerSheet';
 
@@ -38,13 +43,6 @@ function formatDuration(sec: number): string {
   const m = Math.floor((sec % 3600) / 60);
   const s = Math.floor(sec % 60);
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function formatPace(secPerKm: number): string {
-  if (!Number.isFinite(secPerKm) || secPerKm <= 0) return '—';
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
@@ -79,8 +77,10 @@ function sourceLabel(source: ActivitySource): string {
 
 export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const activities = useActivitiesStore(s => s.activities);
+  const units = useStore(s => s.layout.units);
   const providers = useActivitiesStore(s => s.providers);
   const thumbnailZoom = useActivitiesStore(s => s.thumbnailZoom);
+  const hrZoneConfig = useActivitiesStore(s => s.hrZoneConfig);
   const renameActivity = useActivitiesStore(s => s.renameActivity);
   const removeActivity = useActivitiesStore(s => s.removeActivity);
   const syncingStrava = useActivitiesStore(s => s.syncingStrava);
@@ -108,9 +108,12 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const [customTo, setCustomTo] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [prOnly, setPrOnly] = useState(false);
   const [confirmRemoveAct, setConfirmRemoveAct] = useState<StoredActivity | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [shareCardAct, setShareCardAct] = useState<StoredActivity | null>(null);
+  const [shareCardStreams, setShareCardStreams] = useState<RawArrays | null>(null);
   const [viewingVideo, setViewingVideo] = useState<StoredVideoMeta | null>(null);
   const [setupProvider, setSetupProvider] = useState<ProviderId | null>(null);
   const [pwaHelpOpen, setPwaHelpOpen] = useState(false);
@@ -181,7 +184,7 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
     return Array.from(yrs).sort((a, b) => b - a);
   }, [activities]);
 
-  const { filtered, filterLabel } = useMemo(() => {
+  const { filtered: dateFiltered, filterLabel: dateFilterLabel } = useMemo(() => {
     const now = Date.now();
     if (preset === 'all') {
       return { filtered: activities, filterLabel: 'Your Timeline' };
@@ -210,6 +213,22 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
       filterLabel: found?.label ?? 'Your Timeline',
     };
   }, [activities, preset, selectedYear, customFrom, customTo]);
+
+  const filtered = useMemo(
+    () => (prOnly ? dateFiltered.filter(a => prBadgesByActivity.has(a.id)) : dateFiltered),
+    [dateFiltered, prOnly, prBadgesByActivity],
+  );
+  const filterLabel = prOnly ? `${dateFilterLabel} · PRs` : dateFilterLabel;
+
+  const runHealthByActivity = useMemo(() => {
+    const map = new Map<string, RunHealthSummary>();
+    for (const a of filtered) {
+      if (!Number.isFinite(a.startTime)) continue;
+      const health = computeRunHealth(activities, a.startTime, hrZoneConfig);
+      if (health) map.set(a.id, health);
+    }
+    return map;
+  }, [activities, filtered, hrZoneConfig]);
 
   const removeConfirmSheet = (
     <BottomSheet
@@ -266,6 +285,7 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
           onBack={() => setSelectedId(null)}
           onGenerateFlyover={onGenerateFlyover}
           onRequestRemove={act => setConfirmRemoveAct(act)}
+          onToast={onToast}
         />
         {removeConfirmSheet}
       </>
@@ -277,7 +297,7 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
       <header className="m-header">
         <div className="m-brand-group">
           <BrandLogoIcon />
-          <span>StrideLens</span>
+          <span>Stride Lens</span>
         </div>
         {showAddPwa && (
           <button
@@ -322,7 +342,7 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                   style={!isAndroidSamsungSdk ? { opacity: 0.55 } : undefined}
                   onClick={() => {
                     if (!isAndroidSamsungSdk) {
-                      onToast('Samsung Health direct sync is only available in the Android app. Import a Samsung ZIP in Upload.');
+                      onToast('Samsung Health direct sync is only available in the Android app. Import a Samsung ZIP in Import.');
                       return;
                     }
                     setSetupProvider('samsung');
@@ -368,6 +388,11 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
               ] as const).map(p => {
                 const isConnected = providers[p.id].connected;
                 if (isConnected) {
+                  const pSyncing =
+                    (p.id === 'garmin' && syncingGarmin) ||
+                    (p.id === 'samsung' && syncingSamsungSdk) ||
+                    (p.id === 'strava' && syncingStrava);
+                  const canResync = p.id !== 'samsung' || isAndroidSamsungSdk;
                   return (
                     <div
                       key={p.id}
@@ -376,7 +401,8 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '10px 14px',
+                        gap: 8,
+                        padding: '8px 12px',
                         borderRadius: 12,
                         border: '1px solid rgba(46, 212, 122, 0.35)',
                         background: 'rgba(46, 212, 122, 0.08)',
@@ -397,7 +423,36 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                         />
                         {p.label}
                       </span>
-                      <span style={{ fontSize: 12, color: '#2ed47a', fontWeight: 700 }}>Connected</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 11, color: '#2ed47a', fontWeight: 700 }}>Connected</span>
+                        {canResync && (
+                          <button
+                            type="button"
+                            className="m-pill-btn"
+                            data-testid={`no-runs-resync-${p.id}`}
+                            disabled={pSyncing}
+                            style={{ padding: '4px 10px', fontSize: 11 }}
+                            onClick={async () => {
+                              try {
+                                const res = p.id === 'garmin'
+                                  ? await syncGarmin()
+                                  : p.id === 'samsung'
+                                    ? await syncSamsungSdk({ full: true })
+                                    : await syncStrava({ full: true });
+                                onToast(
+                                  res.added > 0
+                                    ? `Synced ${res.added} ${res.added === 1 ? 'activity' : 'activities'} from ${p.label}`
+                                    : `No new activities found in ${p.label}`,
+                                );
+                              } catch (err) {
+                                onToast((err as Error).message || `Failed to sync ${p.label}`);
+                              }
+                            }}
+                          >
+                            {pSyncing ? 'Syncing…' : 'Resync'}
+                          </button>
+                        )}
+                      </span>
                     </div>
                   );
                 }
@@ -411,7 +466,7 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     style={isSamsungWebDisabled ? { opacity: 0.55 } : undefined}
                     onClick={() => {
                       if (isSamsungWebDisabled) {
-                        onToast('Samsung Health direct sync is only available in the Android app. Import a Samsung ZIP in Upload.');
+                        onToast('Samsung Health direct sync is only available in the Android app. Import a Samsung ZIP in Import.');
                         return;
                       }
                       setSetupProvider(p.id);
@@ -457,6 +512,25 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     <line x1="3" y1="10" x2="21" y2="10" />
                   </svg>
                 </button>
+                <button
+                  type="button"
+                  className="m-pill-btn"
+                  data-testid="timeline-pr-filter-btn"
+                  aria-pressed={prOnly}
+                  aria-label="Filter PR runs only"
+                  title="PR runs only"
+                  style={{
+                    width: 32,
+                    padding: 0,
+                    justifyContent: 'center',
+                    borderColor: prOnly ? '#FFC800' : undefined,
+                    background: prOnly ? 'rgba(255, 200, 0, 0.16)' : undefined,
+                    color: prOnly ? '#FFC800' : undefined,
+                  }}
+                  onClick={() => setPrOnly(v => !v)}
+                >
+                  <span aria-hidden style={{ fontSize: 13 }}>🥇</span>
+                </button>
                 {canSyncAny && (
                   <button
                     className="m-pill-btn"
@@ -473,9 +547,6 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     {isSyncing ? 'Syncing…' : '↻ Sync'}
                   </button>
                 )}
-                <button className="m-pill-btn" onClick={() => onNavigate('upload')}>
-                  + Import
-                </button>
               </div>
             </div>
 
@@ -572,11 +643,29 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     )}
                     {(() => {
                       const badges = prBadgesByActivity.get(act.id);
-                      if (!badges || badges.length === 0) return null;
-                      const shown = badges.slice(0, 2);
-                      const extra = badges.length - shown.length;
+                      const health = runHealthByActivity.get(act.id);
+                      if ((!badges || badges.length === 0) && !health) return null;
+                      const shown = badges ? badges.slice(0, 2) : [];
+                      const extra = badges ? badges.length - shown.length : 0;
                       return (
                         <div className="m-pr-strip" data-testid="timeline-pr-strip">
+                          {health && (
+                            <span
+                              className="m-pr-pill"
+                              data-testid={`timeline-health-${act.id}`}
+                              style={{
+                                borderColor: `${health.color}55`,
+                                background: `${health.color}18`,
+                                color: health.color,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                              }}
+                            >
+                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: health.color }} />
+                              {health.badge} {health.acwr.toFixed(2)}×
+                            </span>
+                          )}
                           {shown.map(b => {
                             const medal = b.rank === 1 ? '🥇' : b.rank === 2 ? '🥈' : '🥉';
                             const label = b.rank === 1 ? `${b.badge} PR` : `${b.badge} #${b.rank}`;
@@ -596,11 +685,11 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                         <span>Time</span>
                       </div>
                       <div className="m-stat-col">
-                        <b>{formatPace(act.avgPaceSecPerKm)}</b>
+                        <b>{formatPaceFromSecPerKm(act.avgPaceSecPerKm, units)}</b>
                         <span>Pace</span>
                       </div>
                       <div className="m-stat-col">
-                        <b>+{act.elevationGainMeters}m</b>
+                        <b>+{formatElevationValue(act.elevationGainMeters, units)}{eleUnit(units)}</b>
                         <span>Gain</span>
                       </div>
                       <div className="m-stat-col">
@@ -659,11 +748,36 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                           );
                         })()}
                         <button
+                          type="button"
+                          className="m-pill-btn"
+                          data-testid={`timeline-share-card-${act.id}`}
+                          style={{ height: 30, padding: '0 10px', fontSize: 11, fontWeight: 700 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShareCardAct(act);
+                            setShareCardStreams(null);
+                            void useActivitiesStore.getState().loadActivityStreams(act.id)
+                              .then(res => setShareCardStreams(res))
+                              .catch(() => {});
+                          }}
+                        >
+                          <span>Share</span>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <circle cx="18" cy="5" r="3" />
+                            <circle cx="6" cy="12" r="3" />
+                            <circle cx="18" cy="19" r="3" />
+                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                          </svg>
+                        </button>
+                        <button
                           className="m-btn-flyover-sm"
                           onClick={(e) => { e.stopPropagation(); onGenerateFlyover(act); }}
                         >
                           <span>Generate Flyover</span>
-                          <span>🎬</span>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <polygon points="5 3 19 12 5 21 5 3" />
+                          </svg>
                         </button>
                       </div>
                     </div>
@@ -676,6 +790,21 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
       </div>
 
       {removeConfirmSheet}
+
+      {shareCardAct && (() => {
+        const topPr = (prBadgesByActivity.get(shareCardAct.id) ?? [])[0];
+        return (
+          <RunCardSheet
+            open={true}
+            activity={shareCardAct}
+            streams={shareCardStreams}
+            units={units}
+            prLabel={topPr ? `${topPr.rank === 1 ? '🥇' : topPr.rank === 2 ? '🥈' : '🥉'} ${topPr.badge} PR · ${topPr.valueLabel}` : null}
+            onClose={() => setShareCardAct(null)}
+            onToast={onToast}
+          />
+        );
+      })()}
 
       <VideoPlayerSheet
         video={viewingVideo}
@@ -862,7 +991,7 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
         onClose={() => setPwaHelpOpen(false)}
         testId="pwa-install-sheet"
       >
-        <b style={{ fontSize: 16 }}>Install StrideLens App</b>
+        <b style={{ fontSize: 16 }}>Install Stride Lens App</b>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <b style={{ fontSize: 13 }}>iPhone / iPad (Safari, Chrome &amp; Brave)</b>
@@ -882,7 +1011,7 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                   rel="noopener noreferrer"
                   style={{ color: 'var(--accent)', fontWeight: 600 }}
                 >
-                  Download StrideLens APK
+                  Download Stride Lens APK
                 </a>
               </li>
               <li>Open the downloaded file and allow <b>Install unknown apps</b> if prompted.</li>

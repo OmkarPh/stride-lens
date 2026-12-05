@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import type { ActivitySource } from '../../core/activity/types';
+import { useStore } from '../../state/store';
+import { distUnit, formatDistanceValue } from '../../core/util/units';
 
 export type ThumbnailZoom = 'close' | 'balanced' | 'wide';
 export type ThumbnailMapStyle = 'outdoor' | 'satellite';
@@ -122,15 +124,16 @@ export function getThumbnailTileUrls(points: [number, number][], zoomLevel: Thum
 }
 
 export function RouteThumbnail({ points, source, distanceMeters, zoomLevel = 'close', mapStyle = 'outdoor' }: Props) {
+  const units = useStore(s => s.layout.units);
   const uid = useId().replace(/:/g, '');
   const checkerId = `checker-${uid}`;
   const strokeColor = SOURCE_COLOR[source] ?? '#ff5a1f';
-  const distKm = (distanceMeters / 1000).toFixed(2);
+  const distLabel = `${formatDistanceValue(distanceMeters, units, 2)} ${distUnit(units)}`;
 
   if (points.length < 2) {
     return (
       <div className="m-run-thumb">
-        <span className="m-thumb-badge">{distKm} km</span>
+        <span className="m-thumb-badge">{distLabel}</span>
       </div>
     );
   }
@@ -195,7 +198,7 @@ export function RouteThumbnail({ points, source, distanceMeters, zoomLevel = 'cl
         <circle cx={sx} cy={sy} r="5.2" fill="#2ed47a" stroke="#ffffff" strokeWidth="2" />
         <circle cx={ex} cy={ey} r="6.2" fill={`url(#${checkerId})`} stroke="#ffffff" strokeWidth="2" />
       </svg>
-      <span className="m-thumb-badge">{distKm} km</span>
+      <span className="m-thumb-badge">{distLabel}</span>
     </div>
   );
 }

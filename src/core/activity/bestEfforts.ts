@@ -4,6 +4,17 @@ import { haversine } from '../util/geo';
 export type BestEffortKey = '1k' | '1mi' | '5k' | '10k' | '21k' | '42k' | '50k' | '50mi' | '100k' | '100mi';
 export type BestEffortsMap = Partial<Record<BestEffortKey, number>>;
 
+export interface PaceBucketsKm {
+  fast: number;   // < 4:30/km
+  tempo: number;  // 4:30-5:00/km
+  steady: number; // 5:00-5:30/km
+  easy: number;   // > 5:30/km
+}
+
+/** 15-second/km pace histogram: key = bucket start sec/km (120..885), value = km */
+export type PaceHistogramKm = Record<number, number>;
+export const PACE_HIST_BIN_SEC = 15;
+
 export const BEST_EFFORT_TARGETS: Array<{ key: BestEffortKey; meters: number }> = [
   { key: '1k', meters: 1000 },
   { key: '1mi', meters: 1609.34 },
@@ -95,4 +106,83 @@ export function computeBestEffortsFromStreams(raw: RawArrays): BestEffortsMap {
   }
 
   return result;
+}
+
+function walkPaceSegments(raw: RawArrays, onSegment: (paceSecPerKm: number, km: number) => void) {
+  const n = Math.min(raw.lat.length, raw.lon.length, raw.time.length);
+  if (n < 2) return;
+
+  let winDistM = 0;
+  let winTimeMs = 0;
+  let prevValidIdx = -1;
+
+  for (let i = 0; i < n; i++) {
+    const t = raw.time[i];
+    const lat = raw.lat[i];
+    const lon = raw.lon[i];
+    if (!Number.isFinite(t) || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (prevValidIdx === -1) {
+      prevValidIdx = i;
+      continue;
+    }
+
+    const dtMs = t - raw.time[prevValidIdx];
+    if (dtMs <= 0) continue;
+
+    const ds = haversine(raw.lon[prevValidIdx], raw.lat[prevValidIdx], lon, lat);
+    const dtSec = dtMs / 1000;
+    prevValidIdx = i;
+
+    // Ignore GPS teleport spikes (> 12 m/s) or long stationary pauses (> 15:00/km)
+    if (ds <= 0 || ds / dtSec > MAX_GPS_SPEED_MPS) continue;
+    const instantPace = dtSec / (ds / 1000);
+    if (instantPace > 900) continue;
+
+    winDistM += ds;
+    winTimeMs += dtMs;
+
+    if (winDistM >= 100 || i === n - 1) {
+      const paceSecPerKm = (winTimeMs / 1000) / (winDistM / 1000);
+      onSegment(paceSecPerKm, winDistM / 1000);
+      winDistM = 0;
+      winTimeMs = 0;
+    }
+  }
+}
+
+/**
+ * Computes per-segment pace distribution (km in each pace zone) by binning ~100m
+ * moving GPS windows so fast mid-run splits inside slower runs are accurately captured.
+ */
+export function computePaceBucketsFromStreams(raw: RawArrays): PaceBucketsKm {
+  const buckets: PaceBucketsKm = { fast: 0, tempo: 0, steady: 0, easy: 0 };
+  walkPaceSegments(raw, (paceSecPerKm, km) => {
+    if (paceSecPerKm < 270) buckets.fast += km;
+    else if (paceSecPerKm < 300) buckets.tempo += km;
+    else if (paceSecPerKm < 330) buckets.steady += km;
+    else buckets.easy += km;
+  });
+  return {
+    fast: Math.round(buckets.fast * 100) / 100,
+    tempo: Math.round(buckets.tempo * 100) / 100,
+    steady: Math.round(buckets.steady * 100) / 100,
+    easy: Math.round(buckets.easy * 100) / 100,
+  };
+}
+
+/**
+ * Computes a compact 15-second/km pace histogram from ~100m GPS windows so
+ * Stats can build runner-adaptive pace bands in either /km or /mi without re-reading GPS.
+ */
+export function computePaceHistogramFromStreams(raw: RawArrays): PaceHistogramKm {
+  const hist: PaceHistogramKm = {};
+  walkPaceSegments(raw, (paceSecPerKm, km) => {
+    const bin = Math.max(120, Math.min(885, Math.floor(paceSecPerKm / PACE_HIST_BIN_SEC) * PACE_HIST_BIN_SEC));
+    hist[bin] = (hist[bin] ?? 0) + km;
+  });
+  for (const k of Object.keys(hist)) {
+    const key = Number(k);
+    hist[key] = Math.round(hist[key] * 1000) / 1000;
+  }
+  return hist;
 }

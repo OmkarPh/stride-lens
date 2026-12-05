@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeActivityPrBadges, computeRunningStats } from '../stats';
+import { computeActivityPrBadges, computeRunningStats, pickDefaultStatsTimeframe } from '../stats';
 import type { StoredActivity } from '../types';
 
 function makeRun(overrides: Partial<StoredActivity> & { id: string }): StoredActivity {
@@ -106,7 +106,7 @@ describe('computeRunningStats', () => {
     expect(stats.prCategories.find(c => c.id === '5k')?.entries[0].activity.id).toBe('steady-run');
   });
 
-  it('computes all-time #1 gold PR badges per activity only', () => {
+  it('computes top-3 PR badges per activity sorted by rank', () => {
     const acts: StoredActivity[] = [
       makeRun({ id: 'r1', distanceMeters: 5200, durationSec: 1300, avgPaceSecPerKm: 250, bestEfforts: { '1k': 230, '1mi': 380, '5k': 1250 } }),
       makeRun({ id: 'r2', distanceMeters: 10200, durationSec: 2800, avgPaceSecPerKm: 274, bestEfforts: { '1k': 255, '1mi': 420, '5k': 1360, '10k': 2740 } }),
@@ -115,9 +115,78 @@ describe('computeRunningStats', () => {
     const badges = computeActivityPrBadges(acts);
     const r1Badges = badges.get('r1') ?? [];
     const r2Badges = badges.get('r2') ?? [];
-    expect(r1Badges.map(b => b.categoryId)).toEqual(['1k', '1mi', '5k']);
-    expect(r2Badges.map(b => b.categoryId)).toEqual(['10k', 'longest']);
-    expect(r1Badges.every(b => b.rank === 1)).toBe(true);
-    expect(r2Badges.every(b => b.rank === 1)).toBe(true);
+    expect(r1Badges.some(b => b.categoryId === '5k' && b.rank === 1)).toBe(true);
+    expect(r2Badges.some(b => b.categoryId === '10k' && b.rank === 1)).toBe(true);
+    expect(r2Badges.some(b => b.categoryId === '5k' && b.rank === 2)).toBe(true);
+    expect(r2Badges[0].rank).toBe(1);
+  });
+
+  it('uses months -> YxxQx -> YxxHx -> years hierarchy for all-time bars', () => {
+    // < 12 months: monthly bars
+    const monthsActs = [
+      makeRun({ id: 'm1', startTime: Date.UTC(2026, 5, 10) }), // Jun 2026
+      makeRun({ id: 'm2', startTime: Date.UTC(2026, 9, 10) }), // Oct 2026 (5 months)
+    ];
+    expect(computeRunningStats(monthsActs, 'all', now).bars).toHaveLength(5);
+
+    // >= 12 months and <= 12 quarters: YxxQx
+    const quartersActs = [
+      makeRun({ id: 'q1', startTime: Date.UTC(2025, 0, 10) }), // Jan 2025 (Y25Q1)
+      makeRun({ id: 'q2', startTime: Date.UTC(2026, 9, 10) }), // Oct 2026 (Y26Q4 -> 8 quarters)
+    ];
+    const qBars = computeRunningStats(quartersActs, 'all', now).bars;
+    expect(qBars).toHaveLength(8);
+    expect(qBars[0].label).toBe('Y25Q1');
+    expect(qBars[7].label).toBe('Y26Q4');
+
+    // > 12 quarters and <= 12 halves: YxxHx
+    const halvesActs = [
+      makeRun({ id: 'h1', startTime: Date.UTC(2023, 0, 10) }), // Y23H1
+      makeRun({ id: 'h2', startTime: Date.UTC(2026, 9, 10) }), // Y26H2 -> 8 halves (16 quarters)
+    ];
+    const hBars = computeRunningStats(halvesActs, 'all', now).bars;
+    expect(hBars).toHaveLength(8);
+    expect(hBars[0].label).toBe('Y23H1');
+    expect(hBars[7].label).toBe('Y26H2');
+
+    // > 12 halves: year-wise
+    const yearsActs = [
+      makeRun({ id: 'y1', startTime: Date.UTC(2019, 0, 10) }), // 8 years -> 16 halves
+      makeRun({ id: 'y2', startTime: Date.UTC(2026, 9, 10) }),
+    ];
+    const yBars = computeRunningStats(yearsActs, 'all', now).bars;
+    expect(yBars.map(b => b.label)).toEqual(['2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026']);
+  });
+
+  it('adapts pace distribution bands to the runner and switches labels to /mi in imperial mode', () => {
+    const slowRunner: StoredActivity[] = [
+      makeRun({
+        id: 's1',
+        distanceMeters: 6000,
+        durationSec: 2340,
+        avgPaceSecPerKm: 390,
+        paceHist: { 360: 2.0, 390: 2.5, 420: 1.5 }, // 6:00–7:15/km
+      }),
+    ];
+    const metricStats = computeRunningStats(slowRunner, 'all', now, 'metric');
+    expect(metricStats.paceDistribution.length).toBeGreaterThanOrEqual(2);
+    expect(metricStats.paceDistribution[0].label).not.toContain('4:30');
+    expect(metricStats.paceDistribution[0].km).toBeGreaterThan(0);
+    expect(metricStats.paceDistribution[metricStats.paceDistribution.length - 1].km).toBeGreaterThan(0);
+
+    const impStats = computeRunningStats(slowRunner, 'all', now, 'imperial');
+    expect(impStats.paceDistribution.some(b => b.label.includes('/mi'))).toBe(true);
+  });
+
+  it('picks default stats timeframe cascading 7d -> 4w -> ytd -> all', () => {
+    expect(pickDefaultStatsTimeframe([], now)).toBe('all');
+    // Only last year
+    expect(pickDefaultStatsTimeframe([makeRun({ id: 'y25', startTime: Date.UTC(2025, 8, 1) })], now)).toBe('all');
+    // Earlier this year (>4 weeks ago)
+    expect(pickDefaultStatsTimeframe([makeRun({ id: 'ytd1', startTime: Date.UTC(2026, 6, 1) })], now)).toBe('ytd');
+    // Within 4 weeks (Nov 20, 2026)
+    expect(pickDefaultStatsTimeframe([makeRun({ id: 'w4', startTime: Date.UTC(2026, 10, 20) })], now)).toBe('4w');
+    // This week (Dec 2, 2026)
+    expect(pickDefaultStatsTimeframe([makeRun({ id: 'w1', startTime: Date.UTC(2026, 11, 2) })], now)).toBe('7d');
   });
 });

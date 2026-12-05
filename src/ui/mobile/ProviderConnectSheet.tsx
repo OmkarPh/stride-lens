@@ -170,7 +170,7 @@ export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }:
             </span>
           </b>
           <div style={{ color: 'var(--muted)', marginBottom: 6 }}>
-            StrideLens does not have official Samsung Health partner approval yet, so direct sync works via Samsung Health&apos;s in-app Developer Mode only. Enable it inside the Samsung Health app:
+            Stride Lens does not have official Samsung Health partner approval yet, so direct sync works via Samsung Health&apos;s in-app Developer Mode only. Enable it inside the Samsung Health app:
           </div>
           <ol style={{ margin: 0, paddingLeft: 18, color: 'var(--text)' }}>
             <li>Open the <b>Samsung Health</b> app on your phone</li>
@@ -219,16 +219,78 @@ export function ProviderConnectSheet({ provider, onClose, onNavigate, onToast }:
       )}
 
       {provider === 'garmin' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'rgba(0, 168, 255, 0.08)',
+              border: '1px solid rgba(0, 168, 255, 0.28)',
+              fontSize: 12,
+              lineHeight: 1.5,
+              color: 'var(--text)',
+            }}
+          >
+            <b style={{ display: 'block', marginBottom: 4, color: '#38bdf8' }}>
+              How to get your Garmin Personal API Key
+            </b>
+            <ol style={{ margin: 0, paddingLeft: 18, color: 'var(--text)' }}>
+              <li>
+                Sign in at{' '}
+                <a
+                  href={garminRegion === 'cn' ? 'https://connect.garmin.cn/app' : 'https://connect.garmin.com/app'}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ color: '#38bdf8', textDecoration: 'underline' }}
+                  onClick={e => {
+                    if (Capacitor.isNativePlatform()) {
+                      e.preventDefault();
+                      void Browser.open({
+                        url: garminRegion === 'cn' ? 'https://connect.garmin.cn/app' : 'https://connect.garmin.com/app',
+                      });
+                    }
+                  }}
+                >
+                  {garminRegion === 'cn' ? 'connect.garmin.cn/app' : 'connect.garmin.com/app'}
+                </a>
+              </li>
+              <li>Open <b>Profile icon → Settings → Personal API Key</b></li>
+              <li>Click <b>Create Key</b>, accept Terms, pick an expiry, and click <b>Create</b></li>
+              <li>Copy the key immediately and paste it below. Please save this somewhere safe for any future use as it is shown only once, and you can&apos;t retrieve it again; if you&apos;ve lost it, delete the existing key and create it again.</li>
+            </ol>
+          </div>
           <label style={{ fontSize: 11, color: 'var(--muted)' }}>
             Garmin Personal API Key
-            <input
-              type="password"
-              value={garminApiKey}
-              onChange={e => setGarminApiKey(e.target.value)}
-              placeholder="Paste your Garmin Personal API Key"
-              style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--panel-2)', color: 'var(--text)', fontSize: 13 }}
-            />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
+              <input
+                type="password"
+                value={garminApiKey}
+                onChange={e => setGarminApiKey(e.target.value)}
+                placeholder="Paste your Garmin Personal API Key"
+                style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--panel-2)', color: 'var(--text)', fontSize: 13 }}
+              />
+              <button
+                type="button"
+                className="m-pill-btn"
+                data-testid="garmin-paste-key-btn"
+                style={{ flexShrink: 0, height: 34, padding: '0 12px', fontSize: 12 }}
+                onClick={async () => {
+                  try {
+                    const text = (await navigator.clipboard?.readText?.())?.trim() ?? '';
+                    if (!text) {
+                      onToast('Clipboard is empty');
+                      return;
+                    }
+                    setGarminApiKey(text);
+                    onToast('API key pasted');
+                  } catch {
+                    onToast('Unable to read clipboard — paste manually');
+                  }
+                }}
+              >
+                Paste
+              </button>
+            </div>
           </label>
           <label style={{ fontSize: 11, color: 'var(--muted)' }}>
             Region

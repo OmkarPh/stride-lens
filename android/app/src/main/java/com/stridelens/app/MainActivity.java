@@ -56,12 +56,22 @@ public class MainActivity extends BridgeActivity {
 
                 @JavascriptInterface
                 public String saveVideoToDownloads(String fileName, String base64Data) {
-                    return writeVideoToDownloads(fileName, base64Data);
+                    return writeMediaToDownloads(fileName, "video/mp4", base64Data);
                 }
 
                 @JavascriptInterface
                 public String shareVideo(String fileName, String title, String base64Data) {
-                    return launchVideoShare(fileName, title, base64Data);
+                    return launchMediaShare(fileName, "video/mp4", "Share Flyover Video", title, base64Data);
+                }
+
+                @JavascriptInterface
+                public String saveImageToDownloads(String fileName, String base64Data) {
+                    return writeMediaToDownloads(fileName, "image/png", base64Data);
+                }
+
+                @JavascriptInterface
+                public String shareImage(String fileName, String title, String base64Data) {
+                    return launchMediaShare(fileName, "image/png", "Share Run Card", title, base64Data);
                 }
 
                 @JavascriptInterface
@@ -70,6 +80,26 @@ public class MainActivity extends BridgeActivity {
                         if (keepOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     });
+                }
+
+                @JavascriptInterface
+                public boolean isDebugBuild() {
+                    return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+                }
+
+                @JavascriptInterface
+                public boolean shareText(String title, String text) {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_SEND);
+                        intent.setType("text/plain");
+                        intent.putExtra(Intent.EXTRA_SUBJECT, title != null ? title : "Stride Lens");
+                        intent.putExtra(Intent.EXTRA_TEXT, text);
+                        Intent chooser = Intent.createChooser(intent, title != null ? title : "Share Stride Lens");
+                        runOnUiThread(() -> startActivity(chooser));
+                        return true;
+                    } catch (Exception e) {
+                        return false;
+                    }
                 }
             }, "StrideLensNative");
         }
@@ -109,14 +139,14 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private String writeVideoToDownloads(String fileName, String base64Data) {
+    private String writeMediaToDownloads(String fileName, String mimeType, String base64Data) {
         try {
             byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentResolver resolver = getContentResolver();
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                values.put(MediaStore.Downloads.MIME_TYPE, "video/mp4");
+                values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
                 values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/StrideLens");
                 values.put(MediaStore.Downloads.IS_PENDING, 1);
                 Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
@@ -143,7 +173,7 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private String launchVideoShare(String fileName, String title, String base64Data) {
+    private String launchMediaShare(String fileName, String mimeType, String chooserTitle, String title, String base64Data) {
         try {
             byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
             File outFile = new File(getCacheDir(), fileName);
@@ -153,13 +183,13 @@ public class MainActivity extends BridgeActivity {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", outFile);
             runOnUiThread(() -> {
                 Intent intent = new Intent(Intent.ACTION_SEND);
-                intent.setType("video/mp4");
+                intent.setType(mimeType);
                 intent.putExtra(Intent.EXTRA_STREAM, uri);
                 intent.putExtra(Intent.EXTRA_SUBJECT, title);
                 intent.putExtra(Intent.EXTRA_TEXT, title);
                 intent.setClipData(ClipData.newRawUri("", uri));
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                Intent chooser = Intent.createChooser(intent, "Share Flyover Video");
+                Intent chooser = Intent.createChooser(intent, chooserTitle);
                 chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(chooser);
             });

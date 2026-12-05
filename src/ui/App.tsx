@@ -77,7 +77,7 @@ export function App() {
               <path d="M471 661H304" opacity="0.6" />
             </g>
           </svg>
-          <span>StrideLens</span>
+          <span>Stride Lens</span>
         </div>
         <div className="topbar-mid">
           {track && <span className="file-pill" title={track.name}>{track.name}</span>}

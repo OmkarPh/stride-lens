@@ -1,12 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { StoredActivity } from '../../core/activity/types';
 import { computeActivityPrBadges } from '../../core/activity/stats';
-import { haversineMeters } from '../../core/activity/dedup';
+import { computeCardiacDrift, computeDetailedSplits } from '../../core/activity/splits';
+import { computeRunHealth } from '../../core/activity/trainingLoad';
 import { computeZoneBreakdown } from '../../core/activity/zones';
 import type { RawArrays } from '../../core/track/pipeline';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { useStore } from '../../state/store';
+import {
+  convertDistance,
+  distUnit,
+  eleUnit,
+  formatDistanceValue,
+  formatElevationValue,
+  formatPaceFromSecPerKm,
+  paceUnit,
+  speedUnit,
+} from '../../core/util/units';
 import { useBackHandler } from './backHandler';
 import { InteractiveRouteMap } from './InteractiveRouteMap';
+import { RunCardSheet } from './RunCardSheet';
 
 interface Props {
   activity: StoredActivity;
@@ -14,12 +27,7 @@ interface Props {
   onBack: () => void;
   onGenerateFlyover: (activity: StoredActivity) => void;
   onRequestRemove: (activity: StoredActivity) => void;
-}
-
-interface SplitRow {
-  km: number;
-  paceSecPerKm: number;
-  eleDeltaM: number;
+  onToast?: (msg: string) => void;
 }
 
 function fmtDur(sec: number): string {
@@ -29,14 +37,6 @@ function fmtDur(sec: number): string {
   const s = Math.floor(sec % 60);
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function fmtPace(secPerKm?: number): string {
-  if (!secPerKm || !Number.isFinite(secPerKm) || secPerKm <= 0 || secPerKm > 3600) return '—';
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  if (s === 60) return `${m + 1}:00 /km`;
-  return `${m}:${String(s).padStart(2, '0')} /km`;
 }
 
 function fmtDateFull(ts: number): string {
@@ -49,34 +49,6 @@ function fmtDateFull(ts: number): string {
     hour: '2-digit',
     minute: '2-digit',
   });
-}
-
-function computeSplits(raw: RawArrays): SplitRow[] {
-  const n = raw.lon.length;
-  if (n < 2 || raw.time.length !== n) return [];
-  const splits: SplitRow[] = [];
-  let accDist = 0;
-  let nextMark = 1000;
-  let splitStartTime = raw.time[0];
-  let splitStartEle = Number.isFinite(raw.ele[0]) ? raw.ele[0] : NaN;
-
-  for (let i = 1; i < n; i++) {
-    const d = haversineMeters([raw.lon[i - 1], raw.lat[i - 1]], [raw.lon[i], raw.lat[i]]);
-    if (!Number.isFinite(d)) continue;
-    accDist += d;
-    if (accDist >= nextMark && Number.isFinite(raw.time[i]) && Number.isFinite(splitStartTime)) {
-      const dt = (raw.time[i] - splitStartTime) / 1000;
-      const curEle = Number.isFinite(raw.ele[i]) ? raw.ele[i] : NaN;
-      const eleDelta = Number.isFinite(curEle) && Number.isFinite(splitStartEle) ? Math.round(curEle - splitStartEle) : 0;
-      if (dt > 0) {
-        splits.push({ km: splits.length + 1, paceSecPerKm: dt, eleDeltaM: eleDelta });
-      }
-      nextMark += 1000;
-      splitStartTime = raw.time[i];
-      splitStartEle = curEle;
-    }
-  }
-  return splits.slice(0, 50);
 }
 
 function MiniSeriesChart({
@@ -141,9 +113,10 @@ function MiniSeriesChart({
   );
 }
 
-export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGenerateFlyover, onRequestRemove }: Props) {
+export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGenerateFlyover, onRequestRemove, onToast }: Props) {
   useBackHandler(true, onBack);
   const activities = useActivitiesStore(s => s.activities);
+  const units = useStore(s => s.layout.units);
   const loadActivityStreams = useActivitiesStore(s => s.loadActivityStreams);
   const renameActivity = useActivitiesStore(s => s.renameActivity);
   const hrZoneConfig = useActivitiesStore(s => s.hrZoneConfig);
@@ -155,6 +128,7 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
   const [streams, setStreams] = useState<RawArrays | null>(null);
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(activity.name);
+  const [shareCardOpen, setShareCardOpen] = useState(false);
 
   useEffect(() => {
     setEditText(activity.name);
@@ -174,7 +148,15 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
     () => (streams ? Array.from(streams.hr).filter(v => Number.isFinite(v) && v > 0) : []),
     [streams],
   );
-  const splits = useMemo(() => (streams ? computeSplits(streams) : []), [streams]);
+  const splits = useMemo(() => (streams ? computeDetailedSplits(streams, units) : []), [streams, units]);
+  const cardiacDrift = useMemo(() => (streams ? computeCardiacDrift(streams) : null), [streams]);
+  const runHealth = useMemo(
+    () =>
+      Number.isFinite(activity.startTime)
+        ? computeRunHealth(activities, activity.startTime, hrZoneConfig)
+        : null,
+    [activities, activity.startTime, hrZoneConfig]
+  );
   const zoneBreakdown = useMemo(
     () => (streams ? computeZoneBreakdown(streams.hr, streams.time, hrZoneConfig) : null),
     [streams, hrZoneConfig],
@@ -193,11 +175,6 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
     }
     return pts;
   }, [streams, activity.thumbnailPoints]);
-
-  const distKm = (activity.distanceMeters / 1000).toFixed(2);
-  const avgSpeedKmh = activity.durationSec > 0
-    ? ((activity.distanceMeters / 1000) / (activity.durationSec / 3600)).toFixed(1)
-    : '—';
 
   return (
     <>
@@ -281,15 +258,35 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
               </div>
             )}
 
-            <button
-              className="m-btn-primary"
-              data-testid="run-detail-flyover-btn"
-              style={{ marginTop: 4 }}
-              onClick={() => onGenerateFlyover(activity)}
-            >
-              <span>Generate 3D Flyover</span>
-              <span>🎬</span>
-            </button>
+            <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+              <button
+                className="m-btn-primary"
+                data-testid="run-detail-flyover-btn"
+                style={{ flex: 1, width: 'auto', minWidth: 0 }}
+                onClick={() => onGenerateFlyover(activity)}
+              >
+                <span>Generate 3D Flyover</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="m-btn-outline"
+                data-testid="run-detail-share-card-btn"
+                style={{ width: 'auto', flexShrink: 0, padding: '0 14px', height: 44 }}
+                onClick={() => setShareCardOpen(true)}
+              >
+                <span>Share</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <circle cx="18" cy="5" r="3" />
+                  <circle cx="6" cy="12" r="3" />
+                  <circle cx="18" cy="19" r="3" />
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -299,10 +296,11 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
             {prBadges.map(b => {
               const medal = b.rank === 1 ? '🥇' : b.rank === 2 ? '🥈' : '🥉';
               const rankText = b.rank === 1 ? 'All-Time #1' : b.rank === 2 ? 'All-Time #2' : 'All-Time #3';
+              const displayTitle = b.rank === 1 ? b.title : b.title.replace(/^Fastest\s+/i, '');
               return (
                 <div className="m-detail-pr-row" key={b.categoryId}>
                   <span>
-                    {medal} <b>{b.title}</b>{' '}
+                    {medal} <b>{displayTitle}</b>{' '}
                     <span style={{ color: 'var(--muted)', fontSize: 11 }}>({rankText})</span>
                   </span>
                   <b style={{ fontFamily: 'Oswald, Inter, sans-serif', fontSize: 16 }}>{b.valueLabel}</b>
@@ -319,12 +317,18 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
           gap: 8,
         }}>
           {[
-            { label: 'Distance', val: `${distKm} km` },
+            { label: 'Distance', val: `${formatDistanceValue(activity.distanceMeters, units, 2)} ${distUnit(units)}` },
             { label: 'Elapsed', val: fmtDur(activity.durationSec) },
-            { label: 'Avg Pace', val: fmtPace(activity.avgPaceSecPerKm) },
-            { label: 'Elev Gain', val: `+${activity.elevationGainMeters} m` },
+            { label: 'Avg Pace', val: `${formatPaceFromSecPerKm(activity.avgPaceSecPerKm, units)} ${paceUnit(units)}` },
+            { label: 'Elev Gain', val: `+${formatElevationValue(activity.elevationGainMeters, units)} ${eleUnit(units)}` },
             { label: 'Avg HR', val: activity.avgHeartRate ? `${activity.avgHeartRate} bpm` : '—' },
-            { label: 'Avg Speed', val: avgSpeedKmh === '—' ? '—' : `${avgSpeedKmh} km/h` },
+            {
+              label: 'Avg Speed',
+              val:
+                activity.durationSec > 0 && activity.distanceMeters > 0
+                  ? `${(convertDistance(activity.distanceMeters, units) / (activity.durationSec / 3600)).toFixed(1)} ${speedUnit(units)}`
+                  : '—',
+            },
           ].map(m => (
             <div key={m.label} style={{
               background: 'var(--panel)',
@@ -418,33 +422,153 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
           </div>
         )}
 
+        {runHealth && (
+          <div
+            data-testid="run-detail-health-card"
+            style={{
+              background: 'var(--panel)',
+              border: '1px solid var(--line)',
+              borderRadius: 14,
+              padding: 12,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <div>
+              <b style={{ fontSize: 12 }}>Run Health (ACWR)</b>
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                {runHealth.headline}
+              </div>
+            </div>
+            <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              flexShrink: 0,
+              fontSize: 11,
+              fontWeight: 800,
+              padding: '3px 9px',
+              borderRadius: 999,
+              background: `${runHealth.color}22`,
+              color: runHealth.color,
+            }}>
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: runHealth.color }} />
+              {runHealth.badge} · {runHealth.acwr.toFixed(2)}×
+            </span>
+          </div>
+        )}
+
+        {cardiacDrift && (
+          <div
+            data-testid="run-cardiac-drift-card"
+            style={{
+              background: 'var(--panel)',
+              border: '1px solid var(--line)',
+              borderRadius: 14,
+              padding: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <b style={{ fontSize: 12 }}>Cardiac Drift (Pa:Hr)</b>
+              <span style={{
+                fontSize: 11,
+                fontWeight: 700,
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: cardiacDrift.driftPct < 5
+                  ? 'rgba(46, 212, 122, 0.14)'
+                  : cardiacDrift.driftPct <= 10
+                    ? 'rgba(245, 158, 11, 0.14)'
+                    : 'rgba(239, 68, 68, 0.14)',
+                color: cardiacDrift.driftPct < 5 ? '#2ed47a' : cardiacDrift.driftPct <= 10 ? '#f59e0b' : '#ef4444',
+              }}>
+                {cardiacDrift.driftPct >= 0 ? `+${cardiacDrift.driftPct}%` : `${cardiacDrift.driftPct}%`} · {cardiacDrift.label}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
+              <span>
+                1st half: <b style={{ color: 'var(--text)' }}>{formatPaceFromSecPerKm(cardiacDrift.firstHalfGapSecPerKm, units)} {paceUnit(units)}</b> GAP · {cardiacDrift.firstHalfHr} bpm
+              </span>
+              <span>
+                2nd half: <b style={{ color: 'var(--text)' }}>{formatPaceFromSecPerKm(cardiacDrift.secondHalfGapSecPerKm, units)} {paceUnit(units)}</b> GAP · {cardiacDrift.secondHalfHr} bpm
+              </span>
+            </div>
+          </div>
+        )}
+
         {splits.length > 0 && (
-          <div style={{
-            background: 'var(--panel)',
-            border: '1px solid var(--line)',
-            borderRadius: 14,
-            padding: 12,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}>
-            <b style={{ fontSize: 12 }}>Kilometer Splits</b>
+          <div
+            data-testid="run-splits-card"
+            style={{
+              background: 'var(--panel)',
+              border: '1px solid var(--line)',
+              borderRadius: 14,
+              padding: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <b style={{ fontSize: 12 }}>{units === 'imperial' ? 'Mile Splits' : 'Kilometer Splits'}</b>
+              <span style={{ fontSize: 10, color: 'var(--muted)' }}>GAP = Grade-Adjusted Pace</span>
+            </div>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '54px 1fr 1fr 44px 52px',
+              gap: 6,
+              fontSize: 10,
+              fontWeight: 700,
+              color: 'var(--muted)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              paddingBottom: 4,
+              borderBottom: '1px solid var(--line)',
+            }}>
+              <span>Split</span>
+              <span>Pace</span>
+              <span>GAP</span>
+              <span style={{ textAlign: 'right' }}>HR</span>
+              <span style={{ textAlign: 'right' }}>Ele</span>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
-              {splits.map(sp => (
-                <div key={sp.km} style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingBottom: 5,
-                  borderBottom: '1px solid var(--line)',
-                }}>
-                  <span style={{ color: 'var(--muted)', fontWeight: 600 }}>KM {sp.km}</span>
-                  <b>{fmtPace(sp.paceSecPerKm)}</b>
-                  <span style={{ fontSize: 11, color: sp.eleDeltaM >= 0 ? '#2ed47a' : 'var(--muted)' }}>
-                    {sp.eleDeltaM >= 0 ? `+${sp.eleDeltaM} m` : `${sp.eleDeltaM} m`}
-                  </span>
-                </div>
-              ))}
+              {splits.map(sp => {
+                const eleDisplay = formatElevationValue(sp.eleDeltaM, units);
+                const splitLabel = sp.isPartial
+                  ? `${formatDistanceValue(sp.distanceMeters, units)} ${distUnit(units)}`
+                  : `${units === 'imperial' ? 'MI' : 'KM'} ${sp.index}`;
+                return (
+                  <div
+                    key={sp.index}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '54px 1fr 1fr 44px 52px',
+                      gap: 6,
+                      alignItems: 'center',
+                      paddingBottom: 5,
+                      borderBottom: '1px solid var(--line)',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    <span style={{ color: 'var(--muted)', fontWeight: 600, fontSize: 11 }}>{splitLabel}</span>
+                    <b>{formatPaceFromSecPerKm(sp.paceSecPerKm, units)}</b>
+                    <span style={{ fontWeight: 700, color: '#22b8f0' }}>
+                      {formatPaceFromSecPerKm(sp.gapSecPerKm, units)}
+                    </span>
+                    <span style={{ textAlign: 'right', fontSize: 11, color: sp.avgHr ? 'var(--text)' : 'var(--muted)' }}>
+                      {sp.avgHr ?? '—'}
+                    </span>
+                    <span style={{ textAlign: 'right', fontSize: 11, color: sp.eleDeltaM >= 0 ? '#2ed47a' : 'var(--muted)' }}>
+                      {eleDisplay >= 0 ? `+${eleDisplay}` : `${eleDisplay}`} {eleUnit(units)}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -457,6 +581,18 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
           🗑️ Remove Run from Timeline
         </button>
       </div>
+
+      {shareCardOpen && (
+        <RunCardSheet
+          open={true}
+          activity={activity}
+          streams={streams}
+          units={units}
+          prLabel={prBadges[0] ? `${prBadges[0].rank === 1 ? '🥇' : prBadges[0].rank === 2 ? '🥈' : '🥉'} ${prBadges[0].badge} PR · ${prBadges[0].valueLabel}` : null}
+          onClose={() => setShareCardOpen(false)}
+          onToast={msg => onToast?.(msg)}
+        />
+      )}
     </>
   );
 }

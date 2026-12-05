@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { getPreviewMap } from '../core/map/previewMap';
 import { exportVideo, type ExportProgress } from '../core/export/encode';
 import { downloadVideoBlob, shareVideoBlob } from '../core/export/videoActions';
@@ -93,6 +94,14 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   const fileName = `${(layout.title.text || track.name).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'flyover'}-${layout.aspect.replace(':', 'x')}.mp4`;
 
+  const isNative = Capacitor.isNativePlatform();
+  const isAndroidNative = isNative && Capacitor.getPlatform() === 'android';
+  const stayOnScreenNote = !isNative
+    ? 'Do not switch tabs or apps while exporting — backgrounding on iOS or web may pause or stop the export.'
+    : isAndroidNative
+      ? 'Please stay on this screen while exporting — running in the background may slow down the export.'
+      : 'Please stay on this screen while exporting.';
+
   let eta = '';
   if (phase.kind === 'running' && phase.p.progress > 0.05) {
     const el = (performance.now() - phase.started) / 1000;
@@ -125,7 +134,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               <li><span>Length</span><b>{seconds.toFixed(0)} s · {layout.aspect}</b></li>
               <li><span>Estimated size</span><b>~{estMB.toFixed(0)} MB MP4 (H.264)</b></li>
             </ul>
-            <p className="hint">Keep this tab in front while exporting. Tiles are pre-loaded first, then every frame is rendered exactly.</p>
+            <p className="hint">{stayOnScreenNote} Tiles are pre-loaded first, then every frame is rendered exactly.</p>
             <button className="btn primary lg block" onClick={start}>Start export</button>
           </>
         )}
@@ -135,9 +144,18 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             <ExportProgressAnimation />
             <div className="progress"><i style={{ width: `${Math.round(phase.p.progress * 100)}%` }} /></div>
             <div className="progress-meta">
-              <span>{phase.p.phase === 'warmup' ? 'Loading map tiles…' : phase.p.phase === 'encoding' ? `Rendering frame ${phase.p.frame} / ${phase.p.total}` : 'Finalizing…'}</span>
+              <span>
+                {phase.p.paused
+                  ? 'Paused in background — resuming…'
+                  : phase.p.phase === 'warmup'
+                    ? 'Loading map tiles…'
+                    : phase.p.phase === 'encoding'
+                      ? `Rendering frame ${phase.p.frame} / ${phase.p.total}`
+                      : 'Finalizing…'}
+              </span>
               <span>{Math.round(phase.p.progress * 100)}%{eta && ` · ${eta}`}</span>
             </div>
+            <p className="export-stay-note" role="status">{stayOnScreenNote}</p>
             <button className="btn ghost block" onClick={() => abortRef.current?.abort()}>Cancel</button>
           </>
         )}

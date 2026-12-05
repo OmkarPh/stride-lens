@@ -327,6 +327,9 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 .facts li { display: flex; justify-content: space-between; font-size: 13px; }
 .facts span { color: var(--muted); }
 .hint { margin: 0; color: var(--muted); font-size: 12px; }
+.export-stay-note { margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 12px; line-height: 1.4;
+  color: var(--ink); background: color-mix(in srgb, var(--accent) 12%, var(--bg-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); }
 .progress { height: 10px; border-radius: 5px; background: var(--bg-2); overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--accent); border-radius: 5px; transition: width .2s; }
 .progress-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; gap: 8px; }
