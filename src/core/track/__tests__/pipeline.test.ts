@@ -77,6 +77,80 @@ describe('timeline', () => {
     const expectedOverallSpeed = tr.dist[tr.dist.length - 1] / tr.moving[tr.moving.length - 1];
     expect(lastFrame.stats.speed).toBeCloseTo(expectedOverallSpeed, 4);
   });
+
+  it('keeps camera steady without orbiting during compact park laps', () => {
+    // 1.2 km straight east -> 3 laps around a 120m-radius park -> 1.2 km straight east
+    const lon: number[] = [];
+    const lat: number[] = [];
+    const ele: number[] = [];
+    const time: number[] = [];
+    const hr: number[] = [];
+    const mPerLon = 111320 * Math.cos(19 * Math.PI / 180);
+    const mPerLat = 111320;
+    const baseMs = Date.UTC(2026, 0, 1);
+    let t = 0;
+
+    // Straight approach (1200m east)
+    for (let x = 0; x <= 1200; x += 20) {
+      lon.push(72.8 + x / mPerLon);
+      lat.push(19.0);
+      ele.push(10);
+      time.push(baseMs + t * 1000);
+      hr.push(145);
+      t += 6;
+    }
+    // 3 laps around 90m radius circle centered at (1200, 90) (fits inside safe viewport)
+    const cx = 1200, cy = 90, r = 90;
+    for (let deg = 0; deg <= 3 * 360; deg += 10) {
+      const rad = (deg - 90) * Math.PI / 180;
+      lon.push(72.8 + (cx + r * Math.cos(rad)) / mPerLon);
+      lat.push(19.0 + (cy + r * Math.sin(rad)) / mPerLat);
+      ele.push(10);
+      time.push(baseMs + t * 1000);
+      hr.push(155);
+      t += 6;
+    }
+    // Straight exit (1200m east)
+    for (let x = 1220; x <= 2400; x += 20) {
+      lon.push(72.8 + x / mPerLon);
+      lat.push(19.0);
+      ele.push(10);
+      time.push(baseMs + t * 1000);
+      hr.push(150);
+      t += 6;
+    }
+
+    const tr = buildTrack({
+      name: 'Park laps',
+      lon: Float64Array.from(lon),
+      lat: Float64Array.from(lat),
+      ele: Float64Array.from(ele),
+      time: Float64Array.from(time),
+      hr: Float64Array.from(hr),
+    }, opts);
+
+    const tl = buildTimeline(tr, {
+      durationS: 20, fps: 30, mode: 'distance', cameraMode: 'cinematic',
+      pitch: 50, distanceScale: 1, aspect: 9 / 16, exaggeration: 1,
+    }, null);
+
+    const main = tl.frames.slice(tl.introFrames, tl.frames.length - tl.outroFrames);
+    let totalAbsTurn = 0;
+    let lapAbsTurn = 0;
+    const lapStart = Math.floor(main.length * 0.28);
+    const lapEnd = Math.floor(main.length * 0.72);
+    let prevBrg = Math.atan2(main[0].camera.tLon - main[0].camera.lon, main[0].camera.tLat - main[0].camera.lat);
+    for (let i = 1; i < main.length; i++) {
+      const brg = Math.atan2(main[i].camera.tLon - main[i].camera.lon, main[i].camera.tLat - main[i].camera.lat);
+      const stepTurn = Math.abs(Math.atan2(Math.sin(brg - prevBrg), Math.cos(brg - prevBrg)));
+      totalAbsTurn += stepTurn;
+      if (i >= lapStart && i <= lapEnd) lapAbsTurn += stepTurn;
+      prevBrg = brg;
+    }
+    // Without lap stabilization, 3 laps would spin ~1080 deg (6*PI).
+    expect(lapAbsTurn).toBeLessThan(Math.PI * 0.75);
+    expect(totalAbsTurn).toBeLessThan(Math.PI);
+  });
 });
 
 describe('formatting', () => {

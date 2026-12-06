@@ -8,17 +8,46 @@
   overflow: hidden;
   position: relative;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.m-shell * {
+.m-shell *,
+.m-sheet-backdrop,
+.m-sheet-backdrop * {
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.m-shell input,
+.m-shell textarea,
+.m-shell select,
+.m-shell [contenteditable="true"],
+.m-sheet-backdrop input,
+.m-sheet-backdrop textarea,
+.m-sheet-backdrop select,
+.m-sheet-backdrop [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.m-shell pre,
+.m-shell code,
+.m-shell .selectable,
+.m-sheet-backdrop pre,
+.m-sheet-backdrop code,
+.m-sheet-backdrop .selectable {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .m-shell button,
 .m-shell label,
 .m-shell [role="button"] {
-  user-select: none;
-  -webkit-user-select: none;
   touch-action: manipulation;
   transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease, opacity 0.12s ease;
 }

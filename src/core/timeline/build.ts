@@ -34,7 +34,7 @@ const LOS_SAMPLES = 32;
  * point so the ground right under it doesn't demand an absurd height.
  */
 export function sightlineAltitude(ox: number, oy: number, oAlt: number, cx: number, cy: number,
-                                  groundXY: (x: number, y: number, fallback: number) => number): number {
+  groundXY: (x: number, y: number, fallback: number) => number): number {
   let need = -Infinity;
   for (let j = 1; j <= LOS_SAMPLES; j++) {
     const u = j / LOS_SAMPLES;
@@ -44,6 +44,142 @@ export function sightlineAltitude(ox: number, oy: number, oAlt: number, cx: numb
     need = Math.max(need, oAlt + (g + margin - oAlt) / u);
   }
   return need;
+}
+
+function shortestAngleDelta(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/**
+ * Detects small compact lap/loop segments (e.g., running laps around a small park or track)
+ * where the entire loop genuinely fits inside the camera's safe viewport at the current zoom.
+ * Larger laps are left to follow naturally.
+ */
+function stabilizeLapSegments(
+  dotXY: [number, number][],
+  hS: Float64Array,
+  rawTgtX: Float64Array,
+  rawTgtY: Float64Array,
+  D: number,
+  pitch: number,
+  aspect: number,
+  fps: number,
+): void {
+  const n = dotXY.length;
+  const minFrames = Math.max(4, Math.round(fps * 1.5));
+  if (n < minFrames) return;
+
+  const back = D * Math.sin(pitch);
+  const safeW = Math.max(120, 2 * back * (aspect / 3) * 0.55);
+  const safeH = Math.max(160, 2 * back * 0.22);
+  const fitsViewport = (minX: number, maxX: number, minY: number, maxY: number) => {
+    const sx = maxX - minX, sy = maxY - minY;
+    return Math.min(sx, sy) <= safeW && Math.max(sx, sy) <= safeH;
+  };
+
+  // Use local dot-to-dot heading (not the 600-2000m camera lookahead) so we only detect
+  // the loop where the runner is actually looping, never early on the approach road.
+  const localHeading = new Float64Array(n);
+  const lookFrames = Math.max(1, Math.round(fps * 0.35));
+  for (let k = 0; k < n; k++) {
+    const k2 = Math.min(n - 1, k + lookFrames);
+    const k1 = k2 === k ? Math.max(0, k - lookFrames) : k;
+    const dx = dotXY[k2][0] - dotXY[k1][0];
+    const dy = dotXY[k2][1] - dotXY[k1][1];
+    localHeading[k] = Math.hypot(dx, dy) > 1e-3 ? Math.atan2(dx, dy) : (k > 0 ? localHeading[k - 1] : 0);
+  }
+  const hRaw = unwrap(localHeading);
+  const step = Math.max(1, Math.round(fps * 0.25));
+  const rawSegments: Array<[number, number]> = [];
+
+  for (let i = 0; i < n - minFrames;) {
+    const probe = Math.min(n - 1, i + Math.max(1, Math.round(fps * 0.5)));
+    if (Math.abs(hRaw[probe] - hRaw[i]) < 0.2) {
+      i += step;
+      continue;
+    }
+
+    let minX = dotXY[i][0], maxX = minX, minY = dotXY[i][1], maxY = minY;
+    let minH = hRaw[i], maxH = hRaw[i];
+    let lastValid = i;
+
+    for (let j = i + 1; j < n; j++) {
+      const x = dotXY[j][0], y = dotXY[j][1];
+      const nMinX = Math.min(minX, x), nMaxX = Math.max(maxX, x);
+      const nMinY = Math.min(minY, y), nMaxY = Math.max(maxY, y);
+      if (!fitsViewport(nMinX, nMaxX, nMinY, nMaxY)) break;
+      minX = nMinX; maxX = nMaxX; minY = nMinY; maxY = nMaxY;
+      minH = Math.min(minH, hRaw[j]); maxH = Math.max(maxH, hRaw[j]);
+      lastValid = j;
+    }
+
+    if (lastValid - i >= minFrames && (maxH - minH) >= 1.5 * Math.PI) {
+      rawSegments.push([i, lastValid]);
+      i = lastValid + 1;
+    } else {
+      i += step;
+    }
+  }
+
+  if (rawSegments.length === 0) return;
+
+  // Merge adjacent segments if their combined bounding box still fits in the viewport
+  const segments: Array<[number, number]> = [rawSegments[0]];
+  const mergeGap = Math.round(fps * 1.0);
+  for (let s = 1; s < rawSegments.length; s++) {
+    const prev = segments[segments.length - 1];
+    const cur = rawSegments[s];
+    if (cur[0] - prev[1] <= mergeGap) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let k = prev[0]; k <= cur[1]; k++) {
+        minX = Math.min(minX, dotXY[k][0]); maxX = Math.max(maxX, dotXY[k][0]);
+        minY = Math.min(minY, dotXY[k][1]); maxY = Math.max(maxY, dotXY[k][1]);
+      }
+      if (fitsViewport(minX, maxX, minY, maxY)) {
+        prev[1] = cur[1];
+        continue;
+      }
+    }
+    segments.push(cur);
+  }
+
+  for (const [a, b] of segments) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let k = a; k <= b; k++) {
+      minX = Math.min(minX, dotXY[k][0]); maxX = Math.max(maxX, dotXY[k][0]);
+      minY = Math.min(minY, dotXY[k][1]); maxY = Math.max(maxY, dotXY[k][1]);
+    }
+    const lapCx = (minX + maxX) / 2;
+    const lapCy = (minY + maxY) / 2;
+
+    const aBlend = Math.max(0, a - Math.round(fps * 1.2));
+    const bBlend = Math.min(n - 1, b + Math.round(fps * 1.2));
+    const oldHb = hS[bBlend];
+    const hEntry = hS[aBlend];
+    const hExit = b >= n - 2 ? hEntry : oldHb;
+    const delta = shortestAngleDelta(hEntry, hExit);
+    const tailShift = (hEntry + delta) - oldHb;
+
+    for (let k = aBlend; k <= bBlend; k++) {
+      const u = bBlend > aBlend ? (k - aBlend) / (bBlend - aBlend) : 1;
+      hS[k] = hEntry + delta * easeInOutCubic(u);
+
+      // Pre-move camera target before entering the lap (aBlend -> a) and smoothly release (b -> bBlend)
+      let w = 1;
+      if (k < a) w = a > aBlend ? easeInOutCubic((k - aBlend) / (a - aBlend)) : 1;
+      else if (k > b) w = bBlend > b ? easeInOutCubic((bBlend - k) / (bBlend - b)) : 1;
+      rawTgtX[k] = rawTgtX[k] * (1 - w) + lapCx * w;
+      rawTgtY[k] = rawTgtY[k] * (1 - w) + lapCy * w;
+    }
+    for (let k = bBlend + 1; k < n; k++) {
+      hS[k] += tailShift;
+    }
+  }
+
+  // Lightly smooth heading transitions at segment boundaries
+  const alphaBlend = 1 - Math.exp(-1 / (fps * 0.6));
+  const smoothed = zeroPhaseExp(unwrap(hS), alphaBlend);
+  hS.set(smoothed);
 }
 
 /** Frame index → activity sample. Pure function of track + settings (D1). */
@@ -172,6 +308,8 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     }
   }
 
+  stabilizeLapSegments(dotXY, hS, rawTgtX, rawTgtY, D, pitch, s.aspect, fps);
+
   // Centered smoothing on target coordinates removes GPS micro-jitter while staying anchored to the runner
   const wTgt = Math.max(2, Math.round(fps * 0.8));
   const smTx = movingAverage(movingAverage(rawTgtX, wTgt), wTgt);
@@ -194,12 +332,12 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     const rx = fy, ry = -fx;
 
     const vpx = px - cx, vpy = py - cy;
-    let fwd = vpx * fx + vpy * fy;
+    const fwd = vpx * fx + vpy * fy;
 
-    // 1. Forward distance clamp: runner must remain comfortably in lower-middle view
-    // (fracY bounded between ~0.38 and ~0.82)
-    const minFwd = len * 0.78;
-    const maxFwd = len * 1.22;
+    // 1. Forward distance clamp: allow runner closer to top/bottom with comfortable padding
+    // without swaying the camera unnecessarily
+    const minFwd = len * 0.65;
+    const maxFwd = len * 1.38;
     if (fwd < minFwd) {
       const shift = minFwd - fwd;
       cx -= fx * shift; cy -= fy * shift;
@@ -213,7 +351,7 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     // 2. Lateral clamp: runner must stay within safe horizontal screen margins
     // MapLibre horizontal FOV: tan(HFOV/2) = (s.aspect / 3)
     const updatedFwd = (px - cx) * fx + (py - cy) * fy;
-    const maxLat = Math.max(30, updatedFwd * (s.aspect / 3) * 0.58);
+    const maxLat = Math.max(30, updatedFwd * (s.aspect / 3) * 0.78);
     const updatedLat = (px - cx) * rx + (py - cy) * ry;
     if (Math.abs(updatedLat) > maxLat) {
       const latShift = updatedLat > maxLat ? (updatedLat - maxLat) : (updatedLat + maxLat);
@@ -227,17 +365,18 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     cam.push({ x: cx, y: cy });
   }
 
-  // Smooth camera coordinates directly in Chase mode to eliminate high-frequency lateral chatter
-  if (!isCinematic) {
-    const wCam = Math.max(2, Math.round(fps * 0.5));
-    const rawCx = new Float64Array(cam.map(c => c.x));
-    const rawCy = new Float64Array(cam.map(c => c.y));
-    const smCx = movingAverage(rawCx, wCam);
-    const smCy = movingAverage(rawCy, wCam);
-    for (let k = 0; k < mainFrames; k++) {
-      cam[k].x = smCx[k];
-      cam[k].y = smCy[k];
-    }
+  // Smooth both camera and target coordinates after the viewport clamp in all modes
+  // so clamp activations never introduce frame-by-frame jitter or edge sway.
+  const wCam = Math.max(2, Math.round(fps * (isCinematic ? 0.65 : 0.45)));
+  const smCx = movingAverage(movingAverage(new Float64Array(cam.map(c => c.x)), wCam), wCam);
+  const smCy = movingAverage(movingAverage(new Float64Array(cam.map(c => c.y)), wCam), wCam);
+  const smTgtX = movingAverage(movingAverage(new Float64Array(tgt.map(t => t.x)), wCam), wCam);
+  const smTgtY = movingAverage(movingAverage(new Float64Array(tgt.map(t => t.y)), wCam), wCam);
+  for (let k = 0; k < mainFrames; k++) {
+    cam[k].x = smCx[k];
+    cam[k].y = smCy[k];
+    tgt[k].x = smTgtX[k];
+    tgt[k].y = smTgtY[k];
   }
 
   const altNeed = new Float64Array(mainFrames);
