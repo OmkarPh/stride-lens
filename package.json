@@ -12,7 +12,8 @@
     "android:sync": "npm run build && npx cap sync android",
     "android:apk": "npm run build && npx cap sync android && cd android && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home ./gradlew assembleDebug",
     "android:release": "npm run build && npx cap sync android && cd android && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home ./gradlew assembleRelease",
-    "pwa:deploy": "npm run build && npx wrangler pages deploy dist --project-name=stridelens"
+    "pwa:deploy": "npm run build && npx wrangler pages deploy dist --project-name=stridelens",
+    "mcp:build": "esbuild mcp/server.ts --bundle --platform=node --format=esm --outfile=mcp/dist/server.mjs --packages=external"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
@@ -22,6 +23,7 @@
     "@fontsource/archivo": "5.2.8",
     "@fontsource/inter": "5.2.8",
     "@fontsource/oswald": "5.2.8",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tmcw/togeojson": "7.1.1",
     "@turf/bbox": "7.2.0",
     "@turf/bearing": "7.2.0",
@@ -33,6 +35,7 @@
     "jszip": "^3.10.2",
     "maplibre-gl": "5.6.0",
     "mediabunny": "1.65.2",
+    "mongodb": "^7.10.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "zod": "3.25.67",
@@ -43,6 +46,7 @@
     "@types/geojson": "7946.0.16",
     "@types/react": "19.1.8",
     "@types/react-dom": "19.1.6",
+    "@vercel/node": "^36.0.0",
     "@vitejs/plugin-react": "4.5.2",
     "playwright": "^1.65.1",
     "typescript": "5.8.3",

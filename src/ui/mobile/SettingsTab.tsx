@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, useStore } from '../../state/store';
 import { DEFAULT_LAYOUT } from '../../core/overlays/schema';
 import { getDiagnosticStats, recordAction, shareDiagnosticReport } from '../../core/diagnostics/logger';
 import { BottomSheet } from './BottomSheet';
+import { CloudSyncSheet } from './CloudSyncSheet';
 import { ConnectedProvidersCard } from './ConnectedProvidersCard';
 import { DevDiagnosticsSheet } from './DevDiagnosticsSheet';
 import { HrZonesSheet } from './HrZonesSheet';
@@ -43,6 +44,7 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
   const [reportOpen, setReportOpen] = useState(false);
   const [reportNote, setReportNote] = useState('');
   const [devOpen, setDevOpen] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(false);
   const [devTaps, setDevTaps] = useState(0);
   const isDark = theme === 'dark' || (theme === 'system'
     && typeof document !== 'undefined'
@@ -64,6 +66,23 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
           onToast={onToast}
           openGarminSetupSignal={openGarminSetupSignal}
         />
+
+        <div className="m-settings-title">Cloud &amp; AI Access</div>
+        <div className="m-settings-group">
+          <div className="m-settings-item">
+            <div className="m-settings-info">
+              <b>MongoDB Cloud Sync &amp; MCP</b>
+              <p>Sync runs to Atlas &amp; connect Claude / ChatGPT</p>
+            </div>
+            <button
+              type="button"
+              className="m-pill-btn"
+              onClick={() => setCloudOpen(true)}
+            >
+              Configure
+            </button>
+          </div>
+        </div>
 
         <div className="m-settings-title">App Preferences</div>
         <div className="m-settings-group">
@@ -495,6 +514,12 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
       <SavedVideosSheet
         open={videosOpen}
         onClose={() => setVideosOpen(false)}
+        onToast={onToast}
+      />
+
+      <CloudSyncSheet
+        open={cloudOpen}
+        onClose={() => setCloudOpen(false)}
         onToast={onToast}
       />
     </>

@@ -29,6 +29,12 @@ import {
   getGarminKeyExpiryStatus,
   loadGarminPersonalConfig,
 } from '../core/sync/garminPersonal';
+import {
+  isCloudSyncConfigured,
+  pullFromCloud,
+  pushToCloud,
+  type CloudSyncPushResult,
+} from '../core/sync/cloudSync';
 import type { ThumbnailZoom } from '../ui/mobile/RouteThumbnail';
 import type {
   ParsedActivityCandidate,
@@ -113,6 +119,8 @@ interface ActivitiesState {
   setStatsTimeframe: (tf: StatsTimeframe) => void;
   setProvider: (id: ProviderId, patch: Partial<ProviderConnection>) => void;
   disconnectProvider: (id: ProviderId) => void;
+  syncToCloudNow: () => Promise<CloudSyncPushResult>;
+  pullFromCloudNow: () => Promise<{ added: number }>;
 }
 
 let hydratingGarmin = false;
@@ -485,6 +493,36 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   setHrZoneConfig: (cfg) => {
     set({ hrZoneConfig: cfg });
     idbSet(HR_ZONES_KEY, cfg).catch(() => {});
+    if (isCloudSyncConfigured()) {
+      void pushToCloud([], cfg).catch(() => {});
+    }
+  },
+
+  syncToCloudNow: async () => {
+    const { activities, hrZoneConfig } = get();
+    return pushToCloud(activities, hrZoneConfig);
+  },
+
+  pullFromCloudNow: async () => {
+    const res = await pullFromCloud(0);
+    if (res.hrZoneConfig) {
+      set({ hrZoneConfig: res.hrZoneConfig });
+      idbSet(HR_ZONES_KEY, res.hrZoneConfig).catch(() => {});
+    }
+    if (res.activities.length === 0) return { added: 0 };
+
+    const existing = get().activities;
+    const existingIds = new Set(existing.map(a => a.id));
+    const existingHashes = new Set(existing.map(a => a.dedupHash));
+    const incoming = res.activities.filter(
+      a => !existingIds.has(a.id) && !existingHashes.has(a.dedupHash)
+    );
+    if (incoming.length === 0) return { added: 0 };
+
+    const next = [...incoming, ...existing].sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
+    set({ activities: next });
+    await idbSet(ACTIVITIES_KEY, next).catch(() => {});
+    return { added: incoming.length };
   },
 
   setStatsTimeframe: (tf) => {
