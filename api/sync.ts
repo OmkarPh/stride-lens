@@ -1,23 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { StoredActivity } from '../src/core/activity/types.js';
 import type { HrZoneConfig } from '../src/core/activity/zones.js';
+import { resolveSyncUserId } from './_lib/auth.js';
 import { getCollections } from './_lib/mongo.js';
 import { toStoredActivity, type ActivityDoc } from './_lib/types.js';
-
-const DEFAULT_USER_ID = 'default';
 
 function setCors(res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-stridelens-key');
-}
-
-function isAuthorized(req: VercelRequest): boolean {
-  const expected = process.env.SYNC_API_KEY?.trim();
-  if (!expected) return false;
-  const header = req.headers['x-stridelens-key'];
-  const provided = Array.isArray(header) ? header[0] : header;
-  return Boolean(provided && provided.trim() === expected);
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-stridelens-key');
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -26,13 +17,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(204).end();
   }
 
-  if (!isAuthorized(req)) {
-    return res.status(401).json({ error: 'Unauthorized: invalid or missing x-stridelens-key' });
-  }
-
   try {
+    const userId = await resolveSyncUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized: invalid or missing sync token' });
+    }
+
     const { activities, profiles } = await getCollections();
-    const userId = DEFAULT_USER_ID;
 
     if (req.method === 'GET') {
       const sinceRaw = Array.isArray(req.query.since) ? req.query.since[0] : req.query.since;
@@ -69,7 +60,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (items.length > 0) {
         const ops = items.map((a) => {
           const doc: ActivityDoc = {
-            _id: a.id,
+            _id: `${userId}:${a.id}`,
+            activityId: a.id,
             userId,
             source: a.source,
             externalId: a.externalId,

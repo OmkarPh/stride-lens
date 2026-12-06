@@ -1,5 +1,5 @@
 import type { BestEffortKey } from './bestEfforts';
-import { formatDurationClock, isRunningActivity } from './stats';
+import { formatDurationClock, isRunningActivity } from './stats.js';
 import type { StoredActivity } from './types';
 
 export type RaceConfidence = 'high' | 'medium' | 'low';

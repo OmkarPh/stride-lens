@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, useStore } from '../../state/store';
 import { DEFAULT_LAYOUT } from '../../core/overlays/schema';
 import { getDiagnosticStats, recordAction, shareDiagnosticReport } from '../../core/diagnostics/logger';
 import { BottomSheet } from './BottomSheet';
-import { CloudSyncSheet } from './CloudSyncSheet';
+import { CloudSyncPage } from './CloudSyncPage';
 import { ConnectedProvidersCard } from './ConnectedProvidersCard';
 import { DevDiagnosticsSheet } from './DevDiagnosticsSheet';
 import { HrZonesSheet } from './HrZonesSheet';
@@ -50,6 +50,15 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
     && typeof document !== 'undefined'
     && document.documentElement.getAttribute('data-theme') !== 'light');
 
+  if (cloudOpen) {
+    return (
+      <CloudSyncPage
+        onBack={() => setCloudOpen(false)}
+        onToast={onToast}
+      />
+    );
+  }
+
   return (
     <>
       <header className="m-header">
@@ -71,8 +80,8 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
         <div className="m-settings-group">
           <div className="m-settings-item">
             <div className="m-settings-info">
-              <b>MongoDB Cloud Sync &amp; MCP</b>
-              <p>Sync runs to Atlas &amp; connect Claude / ChatGPT</p>
+              <b>Cloud Sync &amp; MCP</b>
+              <p>Back up runs &amp; connect Claude, ChatGPT, or Cursor</p>
             </div>
             <button
               type="button"
@@ -264,8 +273,16 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
                   onToast('Sharing is not supported in this browser');
                 }
               }}
+              style={{ gap: 5 }}
             >
-              Share
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+              <span>Share</span>
             </button>
           </div>
 
@@ -514,12 +531,6 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
       <SavedVideosSheet
         open={videosOpen}
         onClose={() => setVideosOpen(false)}
-        onToast={onToast}
-      />
-
-      <CloudSyncSheet
-        open={cloudOpen}
-        onClose={() => setCloudOpen(false)}
         onToast={onToast}
       />
     </>

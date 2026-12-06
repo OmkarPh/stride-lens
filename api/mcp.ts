@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { resolveMcpUserId } from './_lib/auth.js';
 import { createStrideLensMcpServer } from './_lib/mcpServer.js';
 
 function setCors(res: VercelResponse) {
@@ -11,22 +12,14 @@ function setCors(res: VercelResponse) {
   );
 }
 
-function isAuthorized(req: VercelRequest): boolean {
-  const expected = process.env.MCP_AUTH_TOKEN?.trim();
-  if (!expected) return false;
-  const authHeader = req.headers.authorization;
-  const raw = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-  if (!raw || !raw.startsWith('Bearer ')) return false;
-  return raw.slice(7).trim() === expected;
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   setCors(res);
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
   }
 
-  if (!isAuthorized(req)) {
+  const userId = await resolveMcpUserId(req);
+  if (!userId) {
     return res.status(401).json({
       jsonrpc: '2.0',
       error: { code: -32001, message: 'Unauthorized: invalid or missing Bearer token' },
@@ -34,9 +27,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   }
 
-  const server = createStrideLensMcpServer();
+  const server = createStrideLensMcpServer(userId);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
+    enableJsonResponse: true,
   });
 
   try {

@@ -1,4 +1,4 @@
-import { isRunningActivity } from './stats';
+import { isRunningActivity } from './stats.js';
 import type { StoredActivity } from './types';
 import type { HrZoneConfig } from './zones';
 

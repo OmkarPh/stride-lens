@@ -5,6 +5,7 @@ const CLOUD_SYNC_KEY = 'stridelens:cloudSync';
 export const DEFAULT_CLOUD_SYNC_URL = 'https://stride-lens.vercel.app/api/sync';
 
 export interface CloudSyncConfig {
+  userId?: string;
   syncUrl: string;
   syncKey: string;
   mcpToken?: string;
@@ -31,6 +32,7 @@ export function loadCloudSyncConfig(): CloudSyncConfig {
     if (!raw) return { syncUrl: DEFAULT_CLOUD_SYNC_URL, syncKey: '' };
     const parsed = JSON.parse(raw) as Partial<CloudSyncConfig>;
     return {
+      userId: parsed.userId?.trim() || undefined,
       syncUrl: parsed.syncUrl?.trim() || DEFAULT_CLOUD_SYNC_URL,
       syncKey: parsed.syncKey?.trim() || '',
       mcpToken: parsed.mcpToken?.trim() || '',
@@ -50,26 +52,53 @@ export function saveCloudSyncConfig(config: CloudSyncConfig): void {
   }
 }
 
-export function deriveMcpUrl(syncUrl: string): string {
+function replaceApiSuffix(syncUrl: string, endpoint: 'mcp' | 'register'): string {
   const trimmed = (syncUrl || DEFAULT_CLOUD_SYNC_URL).trim().replace(/\/+$/, '');
   if (trimmed.endsWith('/api/sync')) {
-    return `${trimmed.slice(0, -'/api/sync'.length)}/api/mcp`;
+    return `${trimmed.slice(0, -'/api/sync'.length)}/api/${endpoint}`;
   }
-  return `${trimmed}/api/mcp`;
+  return `${trimmed}/api/${endpoint}`;
+}
+
+export function deriveMcpUrl(syncUrl: string): string {
+  return replaceApiSuffix(syncUrl, 'mcp');
 }
 
 export function isCloudSyncConfigured(cfg = loadCloudSyncConfig()): boolean {
   return Boolean(cfg.syncUrl && cfg.syncKey);
 }
 
+export async function ensureCloudAccount(cfg = loadCloudSyncConfig()): Promise<CloudSyncConfig> {
+  if (cfg.syncKey) return cfg;
+
+  const registerUrl = replaceApiSuffix(cfg.syncUrl, 'register');
+  const res = await fetch(registerUrl, { method: 'POST' });
+  const data = (await res.json().catch(() => ({}))) as {
+    userId?: string;
+    syncToken?: string;
+    mcpToken?: string;
+    error?: string;
+  };
+  if (!res.ok || !data.syncToken) {
+    throw new Error(data.error || `Failed to initialize cloud account (${res.status})`);
+  }
+
+  const next: CloudSyncConfig = {
+    ...cfg,
+    userId: data.userId,
+    syncKey: data.syncToken,
+    mcpToken: data.mcpToken || cfg.mcpToken,
+  };
+  saveCloudSyncConfig(next);
+  return next;
+}
+
 export async function pushToCloud(
   activities: StoredActivity[],
   hrZoneConfig?: HrZoneConfig,
-  cfg = loadCloudSyncConfig()
+  initialCfg = loadCloudSyncConfig()
 ): Promise<CloudSyncPushResult> {
-  if (!cfg.syncUrl || !cfg.syncKey) {
-    throw new Error('Cloud sync URL or key is not configured');
-  }
+  const cfg = await ensureCloudAccount(initialCfg);
 
   const res = await fetch(cfg.syncUrl, {
     method: 'POST',
@@ -103,11 +132,9 @@ export async function pushToCloud(
 
 export async function pullFromCloud(
   sinceMs = 0,
-  cfg = loadCloudSyncConfig()
+  initialCfg = loadCloudSyncConfig()
 ): Promise<CloudSyncPullResult> {
-  if (!cfg.syncUrl || !cfg.syncKey) {
-    throw new Error('Cloud sync URL or key is not configured');
-  }
+  const cfg = await ensureCloudAccount(initialCfg);
 
   const url = sinceMs > 0 ? `${cfg.syncUrl}?since=${encodeURIComponent(String(sinceMs))}` : cfg.syncUrl;
   const res = await fetch(url, {

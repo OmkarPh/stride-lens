@@ -15,7 +15,7 @@ const DEFAULT_USER_ID = 'default';
 
 function formatActivitySummary(doc: ActivityDoc) {
   return {
-    id: doc._id,
+    id: doc.activityId ?? doc._id,
     name: doc.name,
     sport: doc.sport,
     source: doc.source,
@@ -98,7 +98,14 @@ export function createStrideLensMcpServer(userId = DEFAULT_USER_ID): McpServer {
     async ({ activityId }) => {
       const { activities } = await getCollections();
       const doc = await activities.findOne(
-        { _id: activityId, userId },
+        {
+          userId,
+          $or: [
+            { activityId },
+            { _id: `${userId}:${activityId}` },
+            { _id: activityId },
+          ],
+        },
         { projection: { thumbnailPoints: 0 } }
       );
       if (!doc) {
@@ -238,10 +245,19 @@ export function createStrideLensMcpServer(userId = DEFAULT_USER_ID): McpServer {
     async ({ activityIds }) => {
       const { activities } = await getCollections();
       const docs = await activities
-        .find({ _id: { $in: activityIds }, userId }, { projection: { thumbnailPoints: 0 } })
+        .find(
+          {
+            userId,
+            $or: [
+              { activityId: { $in: activityIds } },
+              { _id: { $in: activityIds } },
+            ],
+          },
+          { projection: { thumbnailPoints: 0 } }
+        )
         .toArray();
 
-      const byId = new Map(docs.map((d) => [d._id, d]));
+      const byId = new Map(docs.map((d) => [d.activityId ?? d._id, d]));
       const ordered = activityIds
         .map((id) => byId.get(id))
         .filter((d): d is ActivityDoc => Boolean(d));

@@ -1,5 +1,5 @@
 import { MongoClient, type Db, type Collection } from 'mongodb';
-import type { ActivityDoc, UserProfileDoc } from './types.js';
+import type { ActivityDoc, UserAccountDoc, UserProfileDoc } from './types.js';
 
 const DB_NAME = 'stridelens';
 
@@ -39,6 +39,8 @@ export async function getDb(): Promise<Db> {
       db.collection<ActivityDoc>('activities').createIndex({ userId: 1, sport: 1, startTime: -1 }),
       db.collection<ActivityDoc>('activities').createIndex({ userId: 1, dedupHash: 1 }),
       db.collection<ActivityDoc>('activities').createIndex({ userId: 1, updatedAt: 1 }),
+      db.collection<UserAccountDoc>('users').createIndex({ syncTokenHash: 1 }, { unique: true }),
+      db.collection<UserAccountDoc>('users').createIndex({ mcpTokenHash: 1 }, { unique: true }),
     ]);
     globalForMongo.__stridelensIndexesReady = true;
   }
@@ -48,10 +50,12 @@ export async function getDb(): Promise<Db> {
 export async function getCollections(): Promise<{
   activities: Collection<ActivityDoc>;
   profiles: Collection<UserProfileDoc>;
+  users: Collection<UserAccountDoc>;
 }> {
   const db = await getDb();
   return {
     activities: db.collection<ActivityDoc>('activities'),
     profiles: db.collection<UserProfileDoc>('user_profile'),
+    users: db.collection<UserAccountDoc>('users'),
   };
 }

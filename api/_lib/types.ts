@@ -11,6 +11,7 @@ export interface SplitSummary {
 
 export interface ActivityDoc {
   _id: string;
+  activityId?: string;
   userId: string;
   source: ActivitySource;
   externalId?: string;
@@ -39,9 +40,16 @@ export interface UserProfileDoc {
   updatedAt: number;
 }
 
+export interface UserAccountDoc {
+  _id: string;
+  syncTokenHash: string;
+  mcpTokenHash: string;
+  createdAt: number;
+}
+
 export function toStoredActivity(doc: ActivityDoc): StoredActivity {
   return {
-    id: doc._id,
+    id: doc.activityId ?? doc._id,
     source: doc.source,
     externalId: doc.externalId,
     name: doc.name,

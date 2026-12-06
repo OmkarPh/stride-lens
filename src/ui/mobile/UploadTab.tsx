@@ -6,6 +6,7 @@ import { useActivitiesStore } from '../../state/activitiesStore';
 import { useStore } from '../../state/store';
 import { distUnit, eleUnit, formatDistanceValue, formatElevationValue } from '../../core/util/units';
 import { BottomSheet } from './BottomSheet';
+import { CloudSyncPage } from './CloudSyncPage';
 import { ConnectedProvidersCard } from './ConnectedProvidersCard';
 import type { MobileTab } from './TimelineTab';
 
@@ -39,6 +40,7 @@ export function UploadTab({ onNavigate, onToast }: Props) {
 
   // Single-run action sheet state
   const [singleCandidate, setSingleCandidate] = useState<ParsedActivityCandidate | null>(null);
+  const [cloudOpen, setCloudOpen] = useState(false);
 
   const triggerPicker = (accept: string) => {
     setError(null);
@@ -116,6 +118,16 @@ export function UploadTab({ onNavigate, onToast }: Props) {
 
   const newCount = archiveItems ? archiveItems.filter(c => !c.isDuplicate).length : 0;
   const dupCount = archiveItems ? archiveItems.filter(c => c.isDuplicate).length : 0;
+
+  if (cloudOpen) {
+    return (
+      <CloudSyncPage
+        backLabel="Import"
+        onBack={() => setCloudOpen(false)}
+        onToast={onToast}
+      />
+    );
+  }
 
   return (
     <>
@@ -206,6 +218,23 @@ export function UploadTab({ onNavigate, onToast }: Props) {
             {error}
           </div>
         )}
+
+        <div className="m-settings-title" style={{ marginTop: 8 }}>Cloud &amp; AI Access</div>
+        <div className="m-settings-group" style={{ marginBottom: 16 }}>
+          <div className="m-settings-item">
+            <div className="m-settings-info">
+              <b>Cloud Sync &amp; AI (MCP)</b>
+              <p>Back up runs &amp; connect Claude, ChatGPT, or Cursor</p>
+            </div>
+            <button
+              type="button"
+              className="m-pill-btn"
+              onClick={() => setCloudOpen(true)}
+            >
+              Open
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Multi-Run Archive Deduplication Sheet */}
