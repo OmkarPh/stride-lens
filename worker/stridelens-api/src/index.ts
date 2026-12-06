@@ -12,6 +12,16 @@ import { computeRunHealth } from '../../../src/core/activity/trainingLoad';
 import type { ActivitySource, ActivitySport, StoredActivity } from '../../../src/core/activity/types';
 import type { HrZoneConfig } from '../../../src/core/activity/zones';
 
+import {
+  decryptSecret,
+  encryptSecret,
+  hashPassword,
+  randomHex,
+  sha256Hex,
+  signJwt,
+  verifyJwt,
+  verifyPassword,
+} from './auth';
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
@@ -26,6 +36,19 @@ interface D1Database {
 
 interface Env {
   DB: D1Database;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  AUTH_JWT_SECRET?: string;
+}
+
+interface UserRow {
+  id: string;
+  email: string | null;
+  password_hash: string | null;
+  google_sub: string | null;
+  display_name: string | null;
+  auth_provider: string | null;
+  mcp_token_enc: string | null;
 }
 
 interface ActivityRow {
@@ -78,15 +101,55 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
-function randomHex(byteLen: number): string {
-  const bytes = new Uint8Array(byteLen);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+async function ensureUserMcpToken(user: UserRow, env: Env): Promise<string> {
+  const secret = env.AUTH_JWT_SECRET || '';
+  if (user.mcp_token_enc && secret) {
+    const decrypted = await decryptSecret(user.mcp_token_enc, secret);
+    if (decrypted) return decrypted;
+  }
+  const fresh = `sl_mcp_${randomHex(24)}`;
+  const enc = secret ? await encryptSecret(fresh, secret) : null;
+  await env.DB.prepare('UPDATE users SET mcp_token_hash = ?, mcp_token_enc = ? WHERE id = ?')
+    .bind(await sha256Hex(fresh), enc, user.id)
+    .run();
+  return fresh;
 }
 
-async function sha256Hex(value: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+function formatUser(user: UserRow, avatarUrl?: string | null) {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.display_name || user.email?.split('@')[0] || 'Runner',
+    authProvider: user.auth_provider || 'email',
+    avatarUrl: avatarUrl || null,
+  };
+}
+
+async function resolveSessionPayload(req: Request, env: Env) {
+  const auth = req.headers.get('authorization');
+  const bearer = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!bearer || !env.AUTH_JWT_SECRET) return null;
+  return verifyJwt(bearer, env.AUTH_JWT_SECRET);
+}
+
+async function resolveSessionUserId(req: Request, env: Env): Promise<string | null> {
+  const payload = await resolveSessionPayload(req, env);
+  return payload?.sub ?? null;
+}
+
+async function resolveSyncUserId(req: Request, env: Env): Promise<string | null> {
+  const jwtUser = await resolveSessionUserId(req, env);
+  if (jwtUser) return jwtUser;
+
+  const keyHeader = req.headers.get('x-stridelens-key')?.trim();
+  const auth = req.headers.get('authorization');
+  const bearer = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const token = keyHeader || bearer;
+  if (!token) return null;
+
+  const hash = await sha256Hex(token);
+  const row = await env.DB.prepare('SELECT id FROM users WHERE sync_token_hash = ?').bind(hash).first<{ id: string }>();
+  return row?.id ?? null;
 }
 
 function parseJson<T>(raw: string | null | undefined): T | undefined {
@@ -146,18 +209,6 @@ function mcpText(data: unknown) {
   return {
     content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
   };
-}
-
-async function resolveSyncUserId(req: Request, db: D1Database): Promise<string | null> {
-  const keyHeader = req.headers.get('x-stridelens-key')?.trim();
-  const auth = req.headers.get('authorization');
-  const bearer = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  const token = keyHeader || bearer;
-  if (!token) return null;
-
-  const hash = await sha256Hex(token);
-  const row = await db.prepare('SELECT id FROM users WHERE sync_token_hash = ?').bind(hash).first<{ id: string }>();
-  return row?.id ?? null;
 }
 
 async function resolveMcpUserId(req: Request, url: URL, db: D1Database): Promise<string | null> {
@@ -430,6 +481,283 @@ export default {
     const url = new URL(req.url);
 
     try {
+      if (url.pathname === '/api/auth/signup') {
+        if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+        if (!env.AUTH_JWT_SECRET) return jsonResponse({ error: 'Server auth not configured' }, 500);
+
+        const body = (await req.json().catch(() => ({}))) as {
+          email?: string;
+          password?: string;
+          name?: string;
+        };
+        const email = body.email?.trim().toLowerCase() || '';
+        const password = body.password || '';
+        const displayName = body.name?.trim() || email.split('@')[0] || 'Runner';
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return jsonResponse({ error: 'Enter a valid email address' }, 400);
+        }
+        if (password.length < 6) {
+          return jsonResponse({ error: 'Password must be at least 6 characters' }, 400);
+        }
+
+        const existing = await env.DB
+          .prepare('SELECT id FROM users WHERE email = ?')
+          .bind(email)
+          .first<{ id: string }>();
+        if (existing) {
+          return jsonResponse({ error: 'An account with this email already exists' }, 409);
+        }
+
+        const userId = `usr_${randomHex(9)}`;
+        const syncToken = `sl_sync_${randomHex(24)}`;
+        const mcpToken = `sl_mcp_${randomHex(24)}`;
+        const pwHash = await hashPassword(password);
+        const mcpEnc = await encryptSecret(mcpToken, env.AUTH_JWT_SECRET);
+
+        await env.DB.prepare(
+          `INSERT INTO users (
+            id, sync_token_hash, mcp_token_hash, email, password_hash,
+            display_name, auth_provider, mcp_token_enc, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 'email', ?, ?)`
+        )
+          .bind(
+            userId,
+            await sha256Hex(syncToken),
+            await sha256Hex(mcpToken),
+            email,
+            pwHash,
+            displayName,
+            mcpEnc,
+            Date.now()
+          )
+          .run();
+
+        const token = await signJwt({ sub: userId, email, name: displayName }, env.AUTH_JWT_SECRET);
+        return jsonResponse(
+          { ok: true, token, user: { id: userId, email, displayName, authProvider: 'email' }, mcpToken },
+          201
+        );
+      }
+
+      if (url.pathname === '/api/auth/login') {
+        if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+        if (!env.AUTH_JWT_SECRET) return jsonResponse({ error: 'Server auth not configured' }, 500);
+
+        const body = (await req.json().catch(() => ({}))) as { email?: string; password?: string };
+        const email = body.email?.trim().toLowerCase() || '';
+        const password = body.password || '';
+
+        const user = await env.DB
+          .prepare('SELECT id, email, password_hash, google_sub, display_name, auth_provider, mcp_token_enc FROM users WHERE email = ?')
+          .bind(email)
+          .first<UserRow>();
+
+        if (!user || !user.password_hash) {
+          return jsonResponse({ error: 'Invalid email or password' }, 401);
+        }
+        const ok = await verifyPassword(password, user.password_hash);
+        if (!ok) {
+          return jsonResponse({ error: 'Invalid email or password' }, 401);
+        }
+
+        const mcpToken = await ensureUserMcpToken(user, env);
+        const token = await signJwt(
+          { sub: user.id, email: user.email ?? undefined, name: user.display_name ?? undefined },
+          env.AUTH_JWT_SECRET
+        );
+        return jsonResponse({ ok: true, token, user: formatUser(user), mcpToken });
+      }
+
+      if (url.pathname === '/api/auth/me') {
+        if (req.method !== 'GET') return jsonResponse({ error: 'Method not allowed' }, 405);
+        const session = await resolveSessionPayload(req, env);
+        if (!session?.sub) return jsonResponse({ error: 'Unauthorized' }, 401);
+
+        const user = await env.DB
+          .prepare('SELECT id, email, password_hash, google_sub, display_name, auth_provider, mcp_token_enc FROM users WHERE id = ?')
+          .bind(session.sub)
+          .first<UserRow>();
+        if (!user) return jsonResponse({ error: 'User not found' }, 404);
+
+        const mcpToken = await ensureUserMcpToken(user, env);
+        return jsonResponse({ ok: true, user: formatUser(user, session.picture ?? null), mcpToken });
+      }
+
+      if (url.pathname === '/api/auth/mcp-token/rotate') {
+        if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+        if (!env.AUTH_JWT_SECRET) return jsonResponse({ error: 'Server auth not configured' }, 500);
+        const userId = await resolveSessionUserId(req, env);
+        if (!userId) return jsonResponse({ error: 'Unauthorized' }, 401);
+
+        const fresh = `sl_mcp_${randomHex(24)}`;
+        const enc = await encryptSecret(fresh, env.AUTH_JWT_SECRET);
+        await env.DB.prepare('UPDATE users SET mcp_token_hash = ?, mcp_token_enc = ? WHERE id = ?')
+          .bind(await sha256Hex(fresh), enc, userId)
+          .run();
+        return jsonResponse({ ok: true, mcpToken: fresh });
+      }
+
+      if (url.pathname === '/api/auth/google/start') {
+        if (!env.GOOGLE_CLIENT_ID || !env.AUTH_JWT_SECRET) {
+          return jsonResponse({ error: 'Google Sign-In is not configured on the server' }, 500);
+        }
+        const platform = url.searchParams.get('platform') === 'android' ? 'android' : 'web';
+        const redirectTarget = url.searchParams.get('redirect') || 'https://omkarph.github.io/stride-lens/';
+        const state = await signJwt(
+          { sub: 'google_state', email: platform, name: redirectTarget },
+          env.AUTH_JWT_SECRET,
+          600
+        );
+
+        const callbackUrl = `${url.origin}/api/auth/google/callback`;
+        const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+        authUrl.searchParams.set('client_id', env.GOOGLE_CLIENT_ID);
+        authUrl.searchParams.set('redirect_uri', callbackUrl);
+        authUrl.searchParams.set('response_type', 'code');
+        authUrl.searchParams.set('scope', 'openid email profile');
+        authUrl.searchParams.set('prompt', 'select_account');
+        authUrl.searchParams.set('state', state);
+
+        return Response.redirect(authUrl.toString(), 302);
+      }
+
+      if (url.pathname === '/api/auth/google/callback') {
+        if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.AUTH_JWT_SECRET) {
+          return jsonResponse({ error: 'Google Sign-In is not configured' }, 500);
+        }
+        const code = url.searchParams.get('code');
+        const stateRaw = url.searchParams.get('state');
+        if (!code || !stateRaw) {
+          return jsonResponse({ error: 'Missing code or state' }, 400);
+        }
+        const statePayload = await verifyJwt(stateRaw, env.AUTH_JWT_SECRET);
+        if (!statePayload || statePayload.sub !== 'google_state') {
+          return jsonResponse({ error: 'Invalid or expired OAuth state' }, 400);
+        }
+        const platform = statePayload.email === 'android' ? 'android' : 'web';
+        const redirectTarget = statePayload.name || 'https://omkarph.github.io/stride-lens/';
+        const callbackUrl = `${url.origin}/api/auth/google/callback`;
+
+        const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            code,
+            client_id: env.GOOGLE_CLIENT_ID,
+            client_secret: env.GOOGLE_CLIENT_SECRET,
+            redirect_uri: callbackUrl,
+            grant_type: 'authorization_code',
+          }),
+        });
+        const tokenJson = (await tokenRes.json().catch(() => ({}))) as { access_token?: string; error?: string };
+        if (!tokenRes.ok || !tokenJson.access_token) {
+          return jsonResponse({ error: tokenJson.error || 'Google token exchange failed' }, 400);
+        }
+
+        const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+          headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+        });
+        const profile = (await profileRes.json().catch(() => ({}))) as {
+          sub?: string;
+          email?: string;
+          name?: string;
+          picture?: string;
+        };
+        if (!profile.sub || !profile.email) {
+          return jsonResponse({ error: 'Google profile missing sub or email' }, 400);
+        }
+        const email = profile.email.toLowerCase();
+        const displayName = profile.name?.trim() || email.split('@')[0] || 'Runner';
+
+        let user = await env.DB
+          .prepare('SELECT id, email, password_hash, google_sub, display_name, auth_provider, mcp_token_enc FROM users WHERE google_sub = ? OR email = ? LIMIT 1')
+          .bind(profile.sub, email)
+          .first<UserRow>();
+
+        if (user) {
+          if (!user.google_sub) {
+            await env.DB.prepare('UPDATE users SET google_sub = ?, display_name = COALESCE(display_name, ?) WHERE id = ?')
+              .bind(profile.sub, displayName, user.id)
+              .run();
+          }
+          await ensureUserMcpToken(user, env);
+        } else {
+          const userId = `usr_${randomHex(9)}`;
+          const syncToken = `sl_sync_${randomHex(24)}`;
+          const mcpToken = `sl_mcp_${randomHex(24)}`;
+          const mcpEnc = await encryptSecret(mcpToken, env.AUTH_JWT_SECRET);
+          await env.DB.prepare(
+            `INSERT INTO users (
+              id, sync_token_hash, mcp_token_hash, email, google_sub,
+              display_name, auth_provider, mcp_token_enc, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 'google', ?, ?)`
+          )
+            .bind(
+              userId,
+              await sha256Hex(syncToken),
+              await sha256Hex(mcpToken),
+              email,
+              profile.sub,
+              displayName,
+              mcpEnc,
+              Date.now()
+            )
+            .run();
+          user = {
+            id: userId,
+            email,
+            password_hash: null,
+            google_sub: profile.sub,
+            display_name: displayName,
+            auth_provider: 'google',
+            mcp_token_enc: mcpEnc,
+          };
+        }
+
+        const avatarUrl =
+          typeof profile.picture === 'string' && profile.picture.startsWith('https://')
+            ? profile.picture
+            : undefined;
+        const sessionToken = await signJwt(
+          { sub: user.id, email, name: displayName, ...(avatarUrl ? { picture: avatarUrl } : {}) },
+          env.AUTH_JWT_SECRET
+        );
+
+        if (platform === 'android') {
+          const deepLink = `stridelens://auth/callback?token=${encodeURIComponent(sessionToken)}`;
+          const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Returning to Stride Lens…</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f1115; color: #f4f4f6; display: flex; min-height: 100vh; margin: 0; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+    .card { max-width: 340px; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #9ca3af; margin: 0 0 20px; }
+    a.btn { display: inline-block; background: #ff5a1f; color: #fff; text-decoration: none; font-weight: 600; font-size: 15px; padding: 12px 22px; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Signed in to Stride Lens</h1>
+    <p>Returning to the app…</p>
+    <a class="btn" href="${deepLink}">Return to Stride Lens</a>
+  </div>
+  <script>window.location.replace(${JSON.stringify(deepLink)});</script>
+</body>
+</html>`;
+          return new Response(html, {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+          });
+        }
+        const safeBase = redirectTarget.split('#')[0];
+        return Response.redirect(`${safeBase}#auth_token=${encodeURIComponent(sessionToken)}`, 302);
+      }
+
       if (url.pathname === '/api/register') {
         if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
         const userId = `usr_${randomHex(9)}`;
@@ -446,7 +774,7 @@ export default {
       }
 
       if (url.pathname === '/api/sync') {
-        const userId = await resolveSyncUserId(req, env.DB);
+        const userId = await resolveSyncUserId(req, env);
         if (!userId) return jsonResponse({ error: 'Unauthorized: invalid or missing sync token' }, 401);
 
         if (req.method === 'GET') {
@@ -569,6 +897,58 @@ export default {
             upserted: items.length,
             modified: 0,
             total: countRow?.total ?? items.length,
+            serverTime: now,
+          });
+        }
+
+        if (req.method === 'DELETE') {
+          const allParam = url.searchParams.get('all') === 'true';
+          const singleId = url.searchParams.get('id')?.trim();
+          const body = req.headers.get('content-type')?.includes('application/json')
+            ? ((await req.json().catch(() => ({}))) as { all?: boolean; ids?: string[] })
+            : {};
+
+          const deleteAll = allParam || body.all === true;
+          const now = Date.now();
+
+          if (deleteAll) {
+            const res = await env.DB.prepare('DELETE FROM activities WHERE user_id = ?').bind(userId).run();
+            return jsonResponse({
+              ok: true,
+              deleted: res.meta?.changes ?? 0,
+              total: 0,
+              serverTime: now,
+            });
+          }
+
+          const rawIds = [
+            ...(singleId ? [singleId] : []),
+            ...(Array.isArray(body.ids) ? body.ids : []),
+          ];
+          const ids = Array.from(new Set(rawIds.map(id => (typeof id === 'string' ? id.trim() : '')).filter(Boolean)));
+
+          if (ids.length === 0) {
+            return jsonResponse({ error: 'Specify ?all=true, ?id=..., or { ids: [...] }' }, 400);
+          }
+
+          const stmts = ids.map(id =>
+            env.DB.prepare('DELETE FROM activities WHERE user_id = ? AND activity_id = ?').bind(userId, id)
+          );
+          let deleted = 0;
+          for (let i = 0; i < stmts.length; i += 40) {
+            const results = await env.DB.batch(stmts.slice(i, i + 40));
+            for (const r of results) deleted += r.meta?.changes ?? 0;
+          }
+
+          const countRow = await env.DB
+            .prepare('SELECT COUNT(*) as total FROM activities WHERE user_id = ?')
+            .bind(userId)
+            .first<{ total: number }>();
+
+          return jsonResponse({
+            ok: true,
+            deleted,
+            total: countRow?.total ?? 0,
             serverTime: now,
           });
         }

@@ -3,11 +3,13 @@ import { markDuplicates } from '../../core/activity/dedup';
 import { parseUploadedFile } from '../../core/activity/parsers';
 import type { ParsedActivityCandidate } from '../../core/activity/types';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { useAuthStore } from '../../state/authStore';
 import { useStore } from '../../state/store';
 import { distUnit, eleUnit, formatDistanceValue, formatElevationValue } from '../../core/util/units';
 import { BottomSheet } from './BottomSheet';
 import { CloudSyncPage } from './CloudSyncPage';
 import { ConnectedProvidersCard } from './ConnectedProvidersCard';
+import { HeaderAccountButton } from './HeaderAccountButton';
 import type { MobileTab } from './TimelineTab';
 
 interface Props {
@@ -135,7 +137,7 @@ export function UploadTab({ onNavigate, onToast }: Props) {
         <div className="m-brand-group">
           <span>Import Fitness Data</span>
         </div>
-        <span style={{ fontSize: 11, color: 'var(--muted)' }}>100% Local</span>
+        <HeaderAccountButton />
       </header>
 
       <input
@@ -229,7 +231,17 @@ export function UploadTab({ onNavigate, onToast }: Props) {
             <button
               type="button"
               className="m-pill-btn"
-              onClick={() => setCloudOpen(true)}
+              onClick={() => {
+                const auth = useAuthStore.getState();
+                if (!auth.sessionToken) {
+                  auth.openAuth({
+                    reason: 'Sign in to sync your runs and access your personal MCP link.',
+                    onAuthenticated: () => setCloudOpen(true),
+                  });
+                  return;
+                }
+                setCloudOpen(true);
+              }}
             >
               Open
             </button>

@@ -18,6 +18,7 @@ import {
 } from '../../core/util/units';
 import { BottomSheet } from './BottomSheet';
 import { BrandLogoIcon } from './BrandLogoIcon';
+import { HeaderAccountButton } from './HeaderAccountButton';
 import { RunDetailView } from './RunDetailView';
 import { useBackHandler } from './backHandler';
 import type { MobileTab } from './TimelineTab';
@@ -234,7 +235,7 @@ export function StatsTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
           <BrandLogoIcon />
           <span>Stats</span>
         </div>
-        <span className="m-stats-badge-accent">🏃 Running</span>
+        <HeaderAccountButton />
       </header>
 
       <div className="m-scroll" data-testid="stats-tab">

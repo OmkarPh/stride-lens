@@ -8,6 +8,7 @@ import { Transport } from '../Transport';
 import { SAMPLES, fetchSample, type Sample } from '../samples';
 import { BottomSheet } from './BottomSheet';
 import { BrandLogoIcon } from './BrandLogoIcon';
+import { HeaderAccountButton } from './HeaderAccountButton';
 import type { MobileTab } from './TimelineTab';
 
 interface Props {
@@ -74,7 +75,7 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
             <BrandLogoIcon />
             <span>3D Flyover Studio</span>
           </div>
-          <span style={{ fontSize: 11, color: 'var(--muted)' }}>No run loaded</span>
+          <HeaderAccountButton />
         </header>
 
         <div className="m-scroll" style={{ justifyContent: 'center' }}>

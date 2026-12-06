@@ -2,8 +2,17 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   sync_token_hash TEXT NOT NULL UNIQUE,
   mcp_token_hash TEXT NOT NULL UNIQUE,
+  email TEXT,
+  password_hash TEXT,
+  google_sub TEXT,
+  display_name TEXT,
+  auth_provider TEXT DEFAULT 'anon',
+  mcp_token_enc TEXT,
   created_at INTEGER NOT NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (email);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users (google_sub);
 
 CREATE TABLE IF NOT EXISTS activities (
   id TEXT PRIMARY KEY,

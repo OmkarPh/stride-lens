@@ -6,10 +6,12 @@ import type { StoredActivity } from '../../core/activity/types';
 import { exchangeStravaCode } from '../../core/sync/strava';
 import { isSamsungSdkSupportedPlatform } from '../../core/sync/samsungSdk';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { useAuthStore } from '../../state/authStore';
 import { useVideoLibraryStore } from '../../state/videoLibraryStore';
 import { useStore } from '../../state/store';
 import { recordAction } from '../../core/diagnostics/logger';
 import { ExportDialog } from '../ExportDialog';
+import { AuthSheet } from './AuthSheet';
 import { dispatchTopBackHandler, useBackHandler } from './backHandler';
 import { BottomSheet } from './BottomSheet';
 import { FlyoverTab } from './FlyoverTab';
@@ -88,6 +90,7 @@ export function MobileShell() {
   useEffect(() => {
     restoreActivities();
     restoreVideos();
+    void useAuthStore.getState().hydrate();
   }, [restoreActivities, restoreVideos]);
 
   const showToast = useCallback((msg: string) => {
@@ -122,6 +125,18 @@ export function MobileShell() {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (url.startsWith('stridelens://auth/callback')) {
+        void Browser.close().catch(() => {});
+        const parsed = new URL(url);
+        const token = parsed.searchParams.get('token');
+        if (token) {
+          void useAuthStore.getState().completeTokenSignIn(token).then(
+            () => showToast('Signed in with Google'),
+            (err) => showToast(err instanceof Error ? err.message : 'Google sign-in failed')
+          );
+        }
+        return;
+      }
       if (!url.startsWith('stridelens://oauth/strava')) return;
       void Browser.close().catch(() => {});
       const parsed = new URL(url);
@@ -342,6 +357,11 @@ export function MobileShell() {
           </button>
         </div>
       </BottomSheet>
+
+      <AuthSheet
+        onToast={showToast}
+        onOpenCloudSync={() => setTab('settings')}
+      />
     </div>
   );
 }

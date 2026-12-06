@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { buildDefaultZones, DEFAULT_RUNNER_AGE } from '../../core/activity/zones';
+import { isCloudSyncConfigured } from '../../core/sync/cloudSync';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { useAuthStore } from '../../state/authStore';
 import { useVideoLibraryStore } from '../../state/videoLibraryStore';
 import { DEFAULT_SETTINGS, useStore } from '../../state/store';
 import { DEFAULT_LAYOUT } from '../../core/overlays/schema';
@@ -10,6 +12,7 @@ import { BottomSheet } from './BottomSheet';
 import { CloudSyncPage } from './CloudSyncPage';
 import { ConnectedProvidersCard } from './ConnectedProvidersCard';
 import { DevDiagnosticsSheet } from './DevDiagnosticsSheet';
+import { HeaderAccountButton } from './HeaderAccountButton';
 import { HrZonesSheet } from './HrZonesSheet';
 import { SavedVideosSheet } from './SavedVideosSheet';
 import type { MobileTab } from './TimelineTab';
@@ -65,7 +68,7 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
         <div className="m-brand-group">
           <span>Settings</span>
         </div>
-        <span style={{ fontSize: 11, color: 'var(--muted)' }}>Sync &amp; Prefs</span>
+        <HeaderAccountButton />
       </header>
 
       <div className="m-scroll">
@@ -86,7 +89,17 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
             <button
               type="button"
               className="m-pill-btn"
-              onClick={() => setCloudOpen(true)}
+              onClick={() => {
+                const auth = useAuthStore.getState();
+                if (!auth.sessionToken) {
+                  auth.openAuth({
+                    reason: 'Sign in to sync your runs and access your personal MCP link.',
+                    onAuthenticated: () => setCloudOpen(true),
+                  });
+                  return;
+                }
+                setCloudOpen(true);
+              }}
             >
               Configure
             </button>
@@ -338,7 +351,11 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
           <div className="m-settings-item">
             <div className="m-settings-info">
               <b>Clear All Runs ({activitiesCount})</b>
-              <p>Remove all imported runs & GPS streams from this device</p>
+              <p>
+                {isCloudSyncConfigured()
+                  ? 'Remove all runs & GPS streams from this device and cloud'
+                  : 'Remove all imported runs & GPS streams from this device'}
+              </p>
             </div>
             <button
               className="m-pill-btn"
@@ -498,7 +515,15 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
       >
         <b style={{ fontSize: 16, color: '#ff7a7a' }}>⚠️ Clear All Runs?</b>
         <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
-          This will permanently delete all <b>{activitiesCount}</b> cached run{activitiesCount === 1 ? '' : 's'} and their GPS streams from local storage on this device. This action cannot be undone.
+          {isCloudSyncConfigured() ? (
+            <>
+              This will permanently delete all <b>{activitiesCount}</b> run{activitiesCount === 1 ? '' : 's'} and their GPS streams from this device and your cloud account. This action cannot be undone.
+            </>
+          ) : (
+            <>
+              This will permanently delete all <b>{activitiesCount}</b> run{activitiesCount === 1 ? '' : 's'} and their GPS streams from this device. This action cannot be undone.
+            </>
+          )}
         </p>
         <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
           <button className="m-btn-outline" style={{ flex: 1 }} onClick={() => setConfirmClearOpen(false)}>
@@ -511,8 +536,9 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
             onClick={async () => {
               setConfirmClearOpen(false);
               recordAction('settings:clear_all_runs', { count: activitiesCount });
+              const cloudActive = isCloudSyncConfigured();
               await clearAllActivities();
-              onToast('Cleared all runs from local storage');
+              onToast(cloudActive ? 'Deleted all runs from this device and cloud' : 'Cleared all runs from this device');
             }}
           >
             Delete All Runs

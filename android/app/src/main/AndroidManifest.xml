@@ -28,6 +28,12 @@
                 <data android:scheme="stridelens" android:host="oauth" android:pathPrefix="/strava" />
             </intent-filter>
             <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="stridelens" android:host="auth" android:pathPrefix="/callback" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
         </activity>

@@ -8,6 +8,7 @@ import {
   saveCloudSyncConfig,
 } from '../../core/sync/cloudSync';
 import { useActivitiesStore } from '../../state/activitiesStore';
+import { useAuthStore } from '../../state/authStore';
 import { useBackHandler } from './backHandler';
 
 interface Props {
@@ -129,11 +130,14 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
   const syncToCloudNow = useActivitiesStore(s => s.syncToCloudNow);
   const pullFromCloudNow = useActivitiesStore(s => s.pullFromCloudNow);
   const activitiesCount = useActivitiesStore(s => s.activities.length);
+  const authSessionToken = useAuthStore(s => s.sessionToken);
+  const authMcpToken = useAuthStore(s => s.mcpToken);
+  const authUser = useAuthStore(s => s.user);
 
   const initial = loadCloudSyncConfig();
   const [syncUrl, setSyncUrl] = useState(initial.syncUrl || DEFAULT_CLOUD_SYNC_URL);
   const [syncKey, setSyncKey] = useState(initial.syncKey);
-  const [mcpToken, setMcpToken] = useState(initial.mcpToken || '');
+  const [mcpToken, setMcpToken] = useState(authMcpToken || initial.mcpToken || '');
   const [lastSyncedAt, setLastSyncedAt] = useState(initial.lastSyncedAt);
   const [lastSyncedCount, setLastSyncedCount] = useState(initial.lastSyncedCount);
   const [showRestore, setShowRestore] = useState(false);
@@ -143,7 +147,11 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
   const mcpUrl = deriveMcpUrl(syncUrl);
 
   useEffect(() => {
-    if (syncKey) return;
+    if (authMcpToken) {
+      setMcpToken(authMcpToken);
+      return;
+    }
+    if (authSessionToken || syncKey) return;
     let cancelled = false;
     setBusy('init');
     ensureCloudAccount(loadCloudSyncConfig())
@@ -157,7 +165,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
         if (!cancelled) setBusy(null);
       });
     return () => { cancelled = true; };
-  }, [syncKey]);
+  }, [authMcpToken, authSessionToken, syncKey]);
 
   const persist = () => {
     saveCloudSyncConfig({
@@ -363,7 +371,9 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                 <b style={{ fontSize: 14 }}>Cloud Sync</b>
-                <span style={{ fontSize: 11, color: 'var(--muted)' }}>{activitiesCount} local</span>
+                <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  {activitiesCount} local{authUser?.email ? ` · ${authUser.email}` : ''}
+                </span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {lastSyncedAt
@@ -518,7 +528,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
           </div>
         </div>
 
-        <div className="m-settings-title" style={{ marginTop: 18 }}>Multi-Device &amp; Advanced</div>
+        <div className="m-settings-title" style={{ marginTop: 18 }}>Advanced</div>
         <div className="m-connect-card" style={{ padding: 16, marginBottom: 24 }}>
           <button
             type="button"
@@ -526,36 +536,12 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
             style={{ width: '100%', justifyContent: 'space-between' }}
             onClick={() => setShowRestore(v => !v)}
           >
-            <span>Link Another Device / Custom URL</span>
+            <span>Custom Backend URL</span>
             <span>{showRestore ? '▲' : '▼'}</span>
           </button>
 
           {showRestore && (
             <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <label style={fieldLabelStyle}>Device Recovery Sync Key</label>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <input
-                    type="password"
-                    value={syncKey}
-                    onChange={e => setSyncKey(e.target.value)}
-                    onBlur={persist}
-                    placeholder="Auto-generated per device"
-                    style={fieldInputStyle}
-                  />
-                  <button
-                    type="button"
-                    className="m-pill-btn"
-                    style={{ ...copyBtnStyle, gap: 5 }}
-                    disabled={!syncKey.trim()}
-                    onClick={() => copyText(syncKey.trim(), 'Recovery key')}
-                  >
-                    <CopyIcon size={13} />
-                    <span>Copy</span>
-                  </button>
-                </div>
-              </div>
-
               <div>
                 <label style={fieldLabelStyle}>Custom Backend URL</label>
                 <input

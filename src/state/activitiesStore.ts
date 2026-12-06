@@ -31,6 +31,7 @@ import {
   loadGarminPersonalConfig,
 } from '../core/sync/garminPersonal';
 import {
+  deleteFromCloud,
   isCloudSyncConfigured,
   pullFromCloud,
   pushToCloud,
@@ -463,6 +464,10 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
     } catch {
       // ignore stream rename error
     }
+    if (isCloudSyncConfigured()) {
+      const updated = next.find(a => a.id === id);
+      if (updated) void pushToCloud([updated]).catch(() => {});
+    }
   },
 
   removeActivity: async (id) => {
@@ -474,14 +479,18 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
     await Promise.all([
       idbSet(ACTIVITIES_KEY, next).catch(() => {}),
       idbDel(`${STREAMS_PREFIX}${id}`).catch(() => {}),
+      isCloudSyncConfigured() ? deleteFromCloud({ ids: [id] }).catch(() => {}) : Promise.resolve(),
     ]);
   },
 
   clearAllActivities: async () => {
     const ids = get().activities.map(a => a.id);
     set({ activities: [], activeActivityId: null });
-    await idbSet(ACTIVITIES_KEY, []).catch(() => {});
-    await Promise.all(ids.map(id => idbDel(`${STREAMS_PREFIX}${id}`).catch(() => {})));
+    await Promise.all([
+      idbSet(ACTIVITIES_KEY, []).catch(() => {}),
+      ...ids.map(id => idbDel(`${STREAMS_PREFIX}${id}`).catch(() => {})),
+      isCloudSyncConfigured() ? deleteFromCloud({ all: true }).catch(() => {}) : Promise.resolve(),
+    ]);
   },
 
   setActiveActivityId: (id) => set({ activeActivityId: id }),

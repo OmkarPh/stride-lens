@@ -2,7 +2,27 @@ import type { StoredActivity } from '../activity/types';
 import type { HrZoneConfig } from '../activity/zones';
 
 const CLOUD_SYNC_KEY = 'stridelens:cloudSync';
+const AUTH_STORAGE_KEY = 'stridelens:auth';
 export const DEFAULT_CLOUD_SYNC_URL = 'https://stridelens-api.stridelens.workers.dev/api/sync';
+
+function normalizeSyncUrl(raw?: string): string {
+  const trimmed = raw?.trim() || '';
+  if (!trimmed || trimmed === '/api/sync' || /^https?:\/\/stride-lens\.vercel\.app(\/|$)/i.test(trimmed)) {
+    return DEFAULT_CLOUD_SYNC_URL;
+  }
+  return trimmed;
+}
+
+function getSessionToken(): string | null {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { sessionToken?: string };
+    return parsed.sessionToken?.trim() || null;
+  } catch {
+    return null;
+  }
+}
 
 export interface CloudSyncConfig {
   userId?: string;
@@ -34,7 +54,7 @@ export function loadCloudSyncConfig(): CloudSyncConfig {
     const parsed = JSON.parse(raw) as Partial<CloudSyncConfig>;
     return {
       userId: parsed.userId?.trim() || undefined,
-      syncUrl: parsed.syncUrl?.trim() || DEFAULT_CLOUD_SYNC_URL,
+      syncUrl: normalizeSyncUrl(parsed.syncUrl),
       syncKey: parsed.syncKey?.trim() || '',
       mcpToken: parsed.mcpToken?.trim() || '',
       lastSyncedAt: typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : undefined,
@@ -81,7 +101,19 @@ export function deriveMcpUrl(syncUrl: string): string {
 }
 
 export function isCloudSyncConfigured(cfg = loadCloudSyncConfig()): boolean {
-  return Boolean(cfg.syncUrl && cfg.syncKey);
+  return Boolean(cfg.syncUrl && (getSessionToken() || cfg.syncKey));
+}
+
+function buildSyncAuthHeaders(
+  sessionToken: string | null,
+  cfg: CloudSyncConfig,
+  json = false
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (json) headers['Content-Type'] = 'application/json';
+  if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+  else headers['x-stridelens-key'] = cfg.syncKey;
+  return headers;
 }
 
 export async function ensureCloudAccount(cfg = loadCloudSyncConfig()): Promise<CloudSyncConfig> {
@@ -114,7 +146,8 @@ export async function pushToCloud(
   hrZoneConfig?: HrZoneConfig,
   initialCfg = loadCloudSyncConfig()
 ): Promise<CloudSyncPushResult> {
-  const cfg = await ensureCloudAccount(initialCfg);
+  const sessionToken = getSessionToken();
+  const cfg = sessionToken ? initialCfg : await ensureCloudAccount(initialCfg);
   const prevSigs = cfg.syncedSignatures ?? {};
   const changed = activities.filter(a => prevSigs[a.id] !== activitySyncSignature(a));
 
@@ -129,10 +162,7 @@ export async function pushToCloud(
 
   const res = await fetch(cfg.syncUrl, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-stridelens-key': cfg.syncKey,
-    },
+    headers: buildSyncAuthHeaders(sessionToken, cfg, true),
     body: JSON.stringify({ activities: changed, hrZoneConfig }),
   });
 
@@ -167,14 +197,13 @@ export async function pullFromCloud(
   sinceMs = 0,
   initialCfg = loadCloudSyncConfig()
 ): Promise<CloudSyncPullResult> {
-  const cfg = await ensureCloudAccount(initialCfg);
+  const sessionToken = getSessionToken();
+  const cfg = sessionToken ? initialCfg : await ensureCloudAccount(initialCfg);
 
   const url = sinceMs > 0 ? `${cfg.syncUrl}?since=${encodeURIComponent(String(sinceMs))}` : cfg.syncUrl;
   const res = await fetch(url, {
     method: 'GET',
-    headers: {
-      'x-stridelens-key': cfg.syncKey,
-    },
+    headers: buildSyncAuthHeaders(sessionToken, cfg),
   });
 
   const data = (await res.json().catch(() => ({}))) as Partial<CloudSyncPullResult> & { error?: string };
@@ -187,4 +216,37 @@ export async function pullFromCloud(
     hrZoneConfig: data.hrZoneConfig ?? null,
     serverTime: data.serverTime ?? Date.now(),
   };
+}
+
+/** Delete one/many activities or all activities for the active cloud account. */
+export async function deleteFromCloud(
+  opts: { ids?: string[]; all?: boolean },
+  initialCfg = loadCloudSyncConfig()
+): Promise<void> {
+  if (!isCloudSyncConfigured(initialCfg)) return;
+  const sessionToken = getSessionToken();
+  const url = opts.all ? `${initialCfg.syncUrl}?all=true` : initialCfg.syncUrl;
+
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: buildSyncAuthHeaders(sessionToken, initialCfg, !opts.all),
+    body: opts.all ? undefined : JSON.stringify({ ids: opts.ids ?? [] }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as { total?: number; serverTime?: number; error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Cloud delete failed (${res.status})`);
+  }
+
+  const nextSigs: Record<string, string> = opts.all ? {} : { ...(initialCfg.syncedSignatures ?? {}) };
+  if (!opts.all && opts.ids) {
+    for (const id of opts.ids) delete nextSigs[id];
+  }
+
+  saveCloudSyncConfig({
+    ...initialCfg,
+    lastSyncedAt: data.serverTime ?? Date.now(),
+    lastSyncedCount: typeof data.total === 'number' ? data.total : opts.all ? 0 : initialCfg.lastSyncedCount,
+    syncedSignatures: nextSigs,
+  });
 }
