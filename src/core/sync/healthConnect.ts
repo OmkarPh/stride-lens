@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { AthleteProfile } from '../activity/athleteProfile';
 import type { ActivitySport, ParsedActivityCandidate } from '../activity/types';
 import { computeDedupHash } from '../activity/dedup';
 import type { RawArrays } from '../track/pipeline';
@@ -36,6 +37,7 @@ interface HealthConnectPluginInterface {
   requestHealthPermissions(): Promise<{ granted: boolean; hasExercise: boolean; hasRoute: boolean; missing: string[] }>;
   requestRouteConsent(opts: { sessionId: string }): Promise<{ granted: boolean; locations: HealthConnectRoutePoint[] }>;
   readExerciseSessions(opts?: { sinceEpochMs?: number }): Promise<{ sessions: HealthConnectSession[] }>;
+  readUserProfile(): Promise<{ heightCm?: number; weightKg?: number }>;
 }
 
 const HealthConnectPlugin = registerPlugin<HealthConnectPluginInterface>('HealthConnect');
@@ -61,6 +63,18 @@ export async function requestHealthConnectPermissions() {
 export async function openHealthConnectSettings() {
   if (!isHealthConnectSupportedPlatform()) return;
   await HealthConnectPlugin.openHealthConnectSettings();
+}
+
+/** Best-effort read of Health Connect height and weight records. */
+export async function fetchHealthConnectProfile(): Promise<AthleteProfile | null> {
+  if (!isHealthConnectSupportedPlatform()) return null;
+  try {
+    const res = await HealthConnectPlugin.readUserProfile();
+    if (!res || (res.heightCm == null && res.weightKg == null)) return null;
+    return { ...res, source: 'health_connect', updatedAt: Date.now() };
+  } catch {
+    return null;
+  }
 }
 
 /**

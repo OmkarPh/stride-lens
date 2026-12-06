@@ -1,3 +1,4 @@
+import type { AthleteProfile } from '../activity/athleteProfile';
 import type { StoredActivity } from '../activity/types';
 import type { HrZoneConfig } from '../activity/zones';
 
@@ -44,6 +45,7 @@ export interface CloudSyncPushResult {
 export interface CloudSyncPullResult {
   activities: StoredActivity[];
   hrZoneConfig: HrZoneConfig | null;
+  athleteProfile?: AthleteProfile | null;
   serverTime: number;
 }
 
@@ -144,14 +146,15 @@ export async function ensureCloudAccount(cfg = loadCloudSyncConfig()): Promise<C
 export async function pushToCloud(
   activities: StoredActivity[],
   hrZoneConfig?: HrZoneConfig,
-  initialCfg = loadCloudSyncConfig()
+  initialCfg = loadCloudSyncConfig(),
+  athleteProfile?: AthleteProfile | null
 ): Promise<CloudSyncPushResult> {
   const sessionToken = getSessionToken();
   const cfg = sessionToken ? initialCfg : await ensureCloudAccount(initialCfg);
   const prevSigs = cfg.syncedSignatures ?? {};
   const changed = activities.filter(a => prevSigs[a.id] !== activitySyncSignature(a));
 
-  if (changed.length === 0 && !hrZoneConfig) {
+  if (changed.length === 0 && !hrZoneConfig && !athleteProfile) {
     return {
       upserted: 0,
       modified: 0,
@@ -163,7 +166,11 @@ export async function pushToCloud(
   const res = await fetch(cfg.syncUrl, {
     method: 'POST',
     headers: buildSyncAuthHeaders(sessionToken, cfg, true),
-    body: JSON.stringify({ activities: changed, hrZoneConfig }),
+    body: JSON.stringify({
+      activities: changed,
+      hrZoneConfig,
+      ...(athleteProfile ? { athleteProfile } : {}),
+    }),
   });
 
   const data = (await res.json().catch(() => ({}))) as Partial<CloudSyncPushResult> & { error?: string };
@@ -214,6 +221,7 @@ export async function pullFromCloud(
   return {
     activities: Array.isArray(data.activities) ? data.activities : [],
     hrZoneConfig: data.hrZoneConfig ?? null,
+    athleteProfile: data.athleteProfile ?? null,
     serverTime: data.serverTime ?? Date.now(),
   };
 }

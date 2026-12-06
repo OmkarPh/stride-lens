@@ -12,20 +12,29 @@ import {
   type PaceHistogramKm,
 } from '../core/activity/bestEfforts';
 import { pickDefaultStatsTimeframe, type StatsTimeframe } from '../core/activity/stats';
+import {
+  computeAgeFromProfile,
+  mergeAthleteProfile,
+  normalizeAthleteProfile,
+  type AthleteProfile,
+} from '../core/activity/athleteProfile';
 import { buildDefaultZones, DEFAULT_RUNNER_AGE, type HrZoneConfig } from '../core/activity/zones';
 import { prefetchActivitiesInBackground } from '../core/map/prefetchTiles';
 import {
   clearStravaTokens,
   fetchStravaActivities,
   fetchStravaActivityStreams,
+  fetchStravaAthleteProfile,
   loadStravaTokens,
 } from '../core/sync/strava';
-import { fetchHealthConnectActivities } from '../core/sync/healthConnect';
-import { fetchSamsungSdkActivitiesBatched } from '../core/sync/samsungSdk';
+import { fetchHealthConnectActivities, fetchHealthConnectProfile } from '../core/sync/healthConnect';
+import { fetchSamsungSdkActivitiesBatched, fetchSamsungSdkProfile } from '../core/sync/samsungSdk';
 import {
   clearGarminPersonalAuth,
+  fetchGarminHeartRateZones,
   fetchGarminPersonalActivities,
   fetchGarminPersonalActivityStreams,
+  fetchGarminPersonalProfile,
   GarminKeyExpiredError,
   getGarminKeyExpiryStatus,
   loadGarminPersonalConfig,
@@ -49,6 +58,7 @@ const ACTIVITIES_KEY = 'stridelens:activities';
 const PROVIDERS_KEY = 'stridelens:providers';
 const THUMB_ZOOM_KEY = 'stridelens:thumbZoom';
 const HR_ZONES_KEY = 'stridelens:hrZones';
+const ATHLETE_PROFILE_KEY = 'stridelens:athleteProfile';
 const STREAMS_PREFIX = 'stridelens:streams:';
 
 interface SerializedRawArrays {
@@ -95,6 +105,7 @@ interface ActivitiesState {
   activeActivityId: string | null;
   thumbnailZoom: ThumbnailZoom;
   hrZoneConfig: HrZoneConfig;
+  athleteProfile: AthleteProfile | null;
   statsTimeframe: StatsTimeframe;
   statsTimeframeExplicit: boolean;
   syncingStrava: boolean;
@@ -118,6 +129,8 @@ interface ActivitiesState {
   setActiveActivityId: (id: string | null) => void;
   setThumbnailZoom: (z: ThumbnailZoom) => void;
   setHrZoneConfig: (cfg: HrZoneConfig) => void;
+  mergeProviderProfile: (incoming: Partial<AthleteProfile> | null | undefined) => void;
+  saveAthleteProfile: (profile: AthleteProfile | null) => void;
   setStatsTimeframe: (tf: StatsTimeframe) => void;
   setProvider: (id: ProviderId, patch: Partial<ProviderConnection>) => void;
   disconnectProvider: (id: ProviderId) => void;
@@ -164,6 +177,7 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   activeActivityId: null,
   thumbnailZoom: 'close',
   hrZoneConfig: buildDefaultZones(DEFAULT_RUNNER_AGE),
+  athleteProfile: null,
   statsTimeframe: '7d',
   statsTimeframeExplicit: false,
   syncingStrava: false,
@@ -175,11 +189,12 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
 
   restoreActivities: async () => {
     try {
-      const [savedActs, savedProviders, savedZoom, savedZones] = await Promise.all([
+      const [savedActs, savedProviders, savedZoom, savedZones, savedProfile] = await Promise.all([
         idbGet<StoredActivity[]>(ACTIVITIES_KEY),
         idbGet<Record<ProviderId, ProviderConnection>>(PROVIDERS_KEY),
         idbGet<ThumbnailZoom>(THUMB_ZOOM_KEY),
         idbGet<HrZoneConfig>(HR_ZONES_KEY),
+        idbGet<AthleteProfile>(ATHLETE_PROFILE_KEY),
       ]);
       const restored = Array.isArray(savedActs) ? sortNewestFirst(savedActs) : [];
       const thumbnailZoom: ThumbnailZoom =
@@ -202,12 +217,14 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
           garminDaysLeft = expStatus.daysLeft;
         }
       }
+      const athleteProfile = normalizeAthleteProfile(savedProfile);
       set({
         hydrated: true,
         activities: restored,
         providers,
         thumbnailZoom,
         hrZoneConfig,
+        athleteProfile,
         garminKeyAlert,
         garminDaysLeft,
         ...(get().statsTimeframeExplicit ? {} : { statsTimeframe: pickDefaultStatsTimeframe(restored) }),
@@ -345,6 +362,8 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
         : undefined;
       const candidates = await fetchStravaActivities({ afterEpochSec });
       const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
+      const prof = await fetchStravaAthleteProfile().catch(() => null);
+      if (prof) get().mergeProviderProfile(prof);
       const tokens = await loadStravaTokens();
       const stravaCount = get().activities.filter(a => a.source === 'strava').length;
       get().setProvider('strava', {
@@ -373,6 +392,8 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
         promptRouteConsent: opts?.promptRouteConsent ?? false,
       });
       const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
+      const prof = await fetchHealthConnectProfile().catch(() => null);
+      if (prof) get().mergeProviderProfile(prof);
       const samsungCount = get().activities.filter(a => a.source === 'samsung').length;
       get().setProvider('samsung', {
         connected: true,
@@ -406,6 +427,8 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
           totalSkipped += skipped;
         },
       });
+      const prof = await fetchSamsungSdkProfile().catch(() => null);
+      if (prof) get().mergeProviderProfile(prof);
       const samsungCount = get().activities.filter(a => a.source === 'samsung').length;
       get().setProvider('samsung', {
         connected: true,
@@ -425,6 +448,12 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
     try {
       const candidates = await fetchGarminPersonalActivities(50);
       const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
+      const [prof, hrZones] = await Promise.all([
+        fetchGarminPersonalProfile().catch(() => null),
+        fetchGarminHeartRateZones(get().hrZoneConfig.age).catch(() => null),
+      ]);
+      if (prof) get().mergeProviderProfile(prof);
+      if (hrZones) get().setHrZoneConfig(hrZones);
       const garminCount = get().activities.filter(a => a.source === 'garmin').length;
       const cfg = await loadGarminPersonalConfig();
       const expStatus = getGarminKeyExpiryStatus(cfg);
@@ -508,8 +537,49 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
     }
   },
 
+  mergeProviderProfile: (incoming) => {
+    const merged = mergeAthleteProfile(get().athleteProfile, incoming);
+    if (!merged) return;
+    const syncedAge = computeAgeFromProfile(merged);
+    const curZones = get().hrZoneConfig;
+    const nextZones =
+      syncedAge && curZones.age === DEFAULT_RUNNER_AGE && syncedAge !== DEFAULT_RUNNER_AGE
+        ? buildDefaultZones(syncedAge)
+        : undefined;
+    set({
+      athleteProfile: merged,
+      ...(nextZones ? { hrZoneConfig: nextZones } : {}),
+    });
+    idbSet(ATHLETE_PROFILE_KEY, merged).catch(() => {});
+    if (nextZones) idbSet(HR_ZONES_KEY, nextZones).catch(() => {});
+    if (isCloudSyncConfigured()) {
+      void pushToCloud([], nextZones, undefined, merged).catch(() => {});
+    }
+  },
+
+  saveAthleteProfile: (profile) => {
+    const normalized = normalizeAthleteProfile(profile);
+    const next = normalized ? { ...normalized, updatedAt: Date.now() } : null;
+    const syncedAge = computeAgeFromProfile(next);
+    const curZones = get().hrZoneConfig;
+    const nextZones =
+      syncedAge && curZones.age === DEFAULT_RUNNER_AGE && syncedAge !== DEFAULT_RUNNER_AGE
+        ? buildDefaultZones(syncedAge)
+        : undefined;
+    set({
+      athleteProfile: next,
+      ...(nextZones ? { hrZoneConfig: nextZones } : {}),
+    });
+    if (next) idbSet(ATHLETE_PROFILE_KEY, next).catch(() => {});
+    else idbDel(ATHLETE_PROFILE_KEY).catch(() => {});
+    if (nextZones) idbSet(HR_ZONES_KEY, nextZones).catch(() => {});
+    if (isCloudSyncConfigured()) {
+      void pushToCloud([], nextZones, undefined, next).catch(() => {});
+    }
+  },
+
   syncToCloudNow: async () => {
-    const { activities, hrZoneConfig } = get();
+    const { activities, hrZoneConfig, athleteProfile } = get();
     let changed = false;
     const enrichedList = await Promise.all(
       activities.map(async (a) => {
@@ -524,7 +594,7 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       set({ activities: enrichedList });
       await idbSet(ACTIVITIES_KEY, enrichedList).catch(() => {});
     }
-    return pushToCloud(enrichedList, hrZoneConfig);
+    return pushToCloud(enrichedList, hrZoneConfig, undefined, athleteProfile);
   },
 
   pullFromCloudNow: async () => {
@@ -532,6 +602,13 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
     if (res.hrZoneConfig) {
       set({ hrZoneConfig: res.hrZoneConfig });
       idbSet(HR_ZONES_KEY, res.hrZoneConfig).catch(() => {});
+    }
+    if (res.athleteProfile) {
+      const merged = mergeAthleteProfile(get().athleteProfile, res.athleteProfile);
+      if (merged) {
+        set({ athleteProfile: merged });
+        idbSet(ATHLETE_PROFILE_KEY, merged).catch(() => {});
+      }
     }
     if (res.activities.length === 0) return { added: 0 };
 

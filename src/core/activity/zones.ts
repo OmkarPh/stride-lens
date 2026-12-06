@@ -67,6 +67,34 @@ export function buildDefaultZones(age: number = DEFAULT_RUNNER_AGE, customMaxHr?
   return { age: safeAge, maxHr: rawMax, zones };
 }
 
+/** Build a 5-zone config from explicit lower-bound BPM floors (e.g. Garmin heartRateZones/v2). */
+export function buildZonesFromFloors(
+  floors: [number, number, number, number, number],
+  maxHr: number,
+  age: number = DEFAULT_RUNNER_AGE,
+): HrZoneConfig | null {
+  if (floors.some(f => !Number.isFinite(f) || f <= 30 || f > 240)) return null;
+  const sorted = floors.every((f, i) => i === 0 || f > floors[i - 1]);
+  if (!sorted) return null;
+  const safeMax = Math.max(floors[4], Math.min(240, Math.round(maxHr)));
+  const zones: HeartRateZone[] = ZONE_META.map((m, idx) => {
+    const minBpm = Math.round(floors[idx]);
+    const maxBpm = idx === 4 ? safeMax : Math.max(minBpm, Math.round(floors[idx + 1]) - 1);
+    return {
+      zone: m.zone,
+      name: m.name,
+      color: m.color,
+      minBpm,
+      maxBpm,
+    };
+  });
+  return {
+    age: clampRunnerAge(age),
+    maxHr: safeMax,
+    zones,
+  };
+}
+
 export function classifyHrZone(bpm: number, zones: HeartRateZone[]): ZoneNumber {
   if (zones.length === 0) return 1;
   for (let i = 0; i < zones.length - 1; i++) {

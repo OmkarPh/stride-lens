@@ -57,7 +57,15 @@ export function BottomSheet({ open, onClose, testId, disableDrag = false, childr
       return;
     }
     const el = sheetRef.current;
-    // Allow drag-down if sheet is scrolled to top or touch starts near handle
+    // Don't hijack drag-to-dismiss when touch starts inside a scrolled nested container
+    let node = e.target as HTMLElement | null;
+    while (node && node !== el) {
+      if (node.scrollHeight > node.clientHeight + 1 && node.scrollTop > 1) {
+        canDrag.current = false;
+        return;
+      }
+      node = node.parentElement;
+    }
     const atTop = !el || el.scrollTop <= 1;
     canDrag.current = atTop;
     if (!atTop) return;

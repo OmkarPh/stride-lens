@@ -12,6 +12,8 @@ import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeightRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSArray
@@ -40,6 +42,11 @@ class HealthConnectPlugin : Plugin() {
         readRoutePermission,
         HealthPermission.getReadPermission(HeartRateRecord::class),
         HealthPermission.getReadPermission(DistanceRecord::class)
+    )
+
+    private val optionalBodyPermissions = setOf(
+        HealthPermission.getReadPermission(HeightRecord::class),
+        HealthPermission.getReadPermission(WeightRecord::class)
     )
 
     private var permissionLauncher: ActivityResultLauncher<Set<String>>? = null
@@ -130,8 +137,9 @@ class HealthConnectPlugin : Plugin() {
         val client = HealthConnectClient.getOrCreate(context)
         scope.launch {
             try {
+                val allPermissions = requiredPermissions + optionalBodyPermissions
                 val alreadyGranted = client.permissionController.getGrantedPermissions()
-                if (alreadyGranted.containsAll(requiredPermissions)) {
+                if (alreadyGranted.containsAll(allPermissions)) {
                     val res = JSObject()
                     res.put("granted", true)
                     res.put("hasExercise", true)
@@ -142,10 +150,66 @@ class HealthConnectPlugin : Plugin() {
                 }
                 activity.runOnUiThread {
                     pendingPermCall = call
-                    permissionLauncher?.launch(requiredPermissions)
+                    permissionLauncher?.launch(allPermissions)
                 }
             } catch (e: Exception) {
                 call.reject("Failed to request Health Connect permissions: ${e.message}", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun readUserProfile(call: PluginCall) {
+        if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) {
+            call.resolve(JSObject())
+            return
+        }
+        val client = HealthConnectClient.getOrCreate(context)
+        scope.launch {
+            try {
+                val granted = client.permissionController.getGrantedPermissions()
+                val out = JSObject()
+                val now = Instant.now()
+
+                if (granted.contains(HealthPermission.getReadPermission(HeightRecord::class))) {
+                    try {
+                        val resp = client.readRecords(
+                            ReadRecordsRequest(
+                                HeightRecord::class,
+                                timeRangeFilter = TimeRangeFilter.before(now),
+                                ascendingOrder = false,
+                                pageSize = 1
+                            )
+                        )
+                        resp.records.firstOrNull()?.height?.inMeters?.let { m ->
+                            if (m > 0.0) out.put("heightCm", m * 100.0)
+                        }
+                    } catch (_: Exception) {
+                        // best-effort
+                    }
+                }
+
+                if (granted.contains(HealthPermission.getReadPermission(WeightRecord::class))) {
+                    try {
+                        val resp = client.readRecords(
+                            ReadRecordsRequest(
+                                WeightRecord::class,
+                                timeRangeFilter = TimeRangeFilter.before(now),
+                                ascendingOrder = false,
+                                pageSize = 1
+                            )
+                        )
+                        resp.records.firstOrNull()?.weight?.inKilograms?.let { kg ->
+                            if (kg > 0.0) out.put("weightKg", kg)
+                        }
+                    } catch (_: Exception) {
+                        // best-effort
+                    }
+                }
+
+                call.resolve(out)
+            } catch (_: Exception) {
+                call.resolve(JSObject())
             }
         }
     }

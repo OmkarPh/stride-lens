@@ -52,5 +52,6 @@ CREATE INDEX IF NOT EXISTS idx_activities_user_updated
 CREATE TABLE IF NOT EXISTS user_profiles (
   user_id TEXT PRIMARY KEY,
   hr_zone_config_json TEXT NOT NULL,
+  athlete_profile_json TEXT,
   updated_at INTEGER NOT NULL
 );

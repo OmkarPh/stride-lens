@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { AthleteProfile } from '../activity/athleteProfile';
 import type { ActivitySport, ParsedActivityCandidate } from '../activity/types';
 import { computeDedupHash } from '../activity/dedup';
 import type { RawArrays } from '../track/pipeline';
@@ -56,6 +57,7 @@ interface SamsungHealthPluginInterface {
   checkAvailability(): Promise<SamsungAvailabilityResult>;
   requestSamsungPermissions(): Promise<{ granted: boolean }>;
   readExerciseSessions(opts?: SamsungReadSessionsOpts): Promise<SamsungReadSessionsResponse>;
+  readUserProfile(): Promise<{ heightCm?: number; weightKg?: number; birthDate?: string }>;
 }
 
 const SamsungHealthPlugin = registerPlugin<SamsungHealthPluginInterface>('SamsungHealth');
@@ -81,6 +83,18 @@ export async function requestSamsungSdkPermissions(): Promise<{ granted: boolean
     throw new Error('Samsung Health SDK is only available in the Android app.');
   }
   return SamsungHealthPlugin.requestSamsungPermissions();
+}
+
+/** Best-effort read of Samsung Health user profile (height, weight, birth date). */
+export async function fetchSamsungSdkProfile(): Promise<AthleteProfile | null> {
+  if (!isSamsungSdkSupportedPlatform()) return null;
+  try {
+    const res = await SamsungHealthPlugin.readUserProfile();
+    if (!res || (res.heightCm == null && res.weightKg == null && !res.birthDate)) return null;
+    return { ...res, source: 'samsung', updatedAt: Date.now() };
+  } catch {
+    return null;
+  }
 }
 
 /**

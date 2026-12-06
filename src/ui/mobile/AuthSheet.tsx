@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
+import { computeAgeFromProfile } from '../../core/activity/athleteProfile';
+import { useActivitiesStore } from '../../state/activitiesStore';
 import { useAuthStore } from '../../state/authStore';
 import { BottomSheet } from './BottomSheet';
 import { UserAvatar } from './UserAvatar';
@@ -33,6 +35,8 @@ export function AuthSheet({ onToast, onOpenCloudSync }: Props) {
   const signUpWithEmail = useAuthStore(s => s.signUpWithEmail);
   const startGoogleSignIn = useAuthStore(s => s.startGoogleSignIn);
   const signOut = useAuthStore(s => s.signOut);
+  const athleteProfile = useActivitiesStore(s => s.athleteProfile);
+  const saveAthleteProfile = useActivitiesStore(s => s.saveAthleteProfile);
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');
@@ -40,13 +44,42 @@ export function AuthSheet({ onToast, onOpenCloudSync }: Props) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [heightInput, setHeightInput] = useState('');
+  const [weightInput, setWeightInput] = useState('');
+  const [birthDateInput, setBirthDateInput] = useState('');
 
   useEffect(() => {
     if (!authOpen || user) {
       setBusy(false);
-      if (!authOpen) setError(null);
+      if (!authOpen) {
+        setError(null);
+        setEditingProfile(false);
+      }
     }
   }, [authOpen, user]);
+
+  const startEditProfile = () => {
+    setHeightInput(athleteProfile?.heightCm != null ? String(athleteProfile.heightCm) : '');
+    setWeightInput(athleteProfile?.weightKg != null ? String(athleteProfile.weightKg) : '');
+    setBirthDateInput(athleteProfile?.birthDate ?? '');
+    setEditingProfile(true);
+  };
+
+  const handleSaveProfile = (e: FormEvent) => {
+    e.preventDefault();
+    const h = heightInput.trim() ? Number(heightInput.trim()) : undefined;
+    const w = weightInput.trim() ? Number(weightInput.trim()) : undefined;
+    const bd = birthDateInput.trim() || undefined;
+    saveAthleteProfile({
+      heightCm: h && Number.isFinite(h) ? h : undefined,
+      weightKg: w && Number.isFinite(w) ? w : undefined,
+      birthDate: bd,
+      source: 'manual',
+    });
+    setEditingProfile(false);
+    onToast('Athlete profile saved');
+  };
 
   useEffect(() => {
     if (!busy) return;
@@ -136,6 +169,124 @@ export function AuthSheet({ onToast, onOpenCloudSync }: Props) {
                 </div>
               )}
             </div>
+          </div>
+
+          <div
+            data-testid="auth-athlete-profile"
+            style={{
+              padding: 12,
+              borderRadius: 12,
+              border: '1px solid var(--line)',
+              background: 'var(--panel-2)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>Athlete Profile</span>
+              {!editingProfile && (
+                <button
+                  type="button"
+                  aria-label="Edit athlete profile"
+                  data-testid="edit-athlete-profile-btn"
+                  onClick={startEditProfile}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--muted)',
+                    padding: 4,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 6,
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            {editingProfile ? (
+              <form onSubmit={handleSaveProfile} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+                      Height (cm)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="50"
+                      max="260"
+                      placeholder="175"
+                      value={heightInput}
+                      onChange={e => setHeightInput(e.target.value)}
+                      style={{ ...inputStyle, height: 36, fontSize: 13 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+                      Weight (kg)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="20"
+                      max="350"
+                      placeholder="70"
+                      value={weightInput}
+                      onChange={e => setWeightInput(e.target.value)}
+                      style={{ ...inputStyle, height: 36, fontSize: 13 }}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+                    Birth Date
+                  </label>
+                  <input
+                    type="date"
+                    value={birthDateInput}
+                    onChange={e => setBirthDateInput(e.target.value)}
+                    style={{ ...inputStyle, height: 36, fontSize: 13 }}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+                  <button
+                    type="button"
+                    className="m-btn-outline"
+                    style={{ flex: 1, height: 34, fontSize: 13 }}
+                    onClick={() => setEditingProfile(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="m-btn-primary" style={{ flex: 1, height: 34, fontSize: 13 }}>
+                    Save
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.45 }}>
+                {athleteProfile
+                  ? [
+                      athleteProfile.heightCm != null ? `${athleteProfile.heightCm} cm` : null,
+                      athleteProfile.weightKg != null ? `${athleteProfile.weightKg} kg` : null,
+                      athleteProfile.birthDate
+                        ? `${athleteProfile.birthDate}${computeAgeFromProfile(athleteProfile) ? ` (${computeAgeFromProfile(athleteProfile)}y)` : ''}`
+                        : athleteProfile.birthYear
+                          ? `Born ${athleteProfile.birthYear}`
+                          : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : 'Height, weight & birth date not set — sync a provider or tap edit'}
+              </div>
+            )}
           </div>
 
           {onOpenCloudSync && (

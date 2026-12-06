@@ -329,21 +329,27 @@ function createMcpServer(userId: string, db: D1Database): McpServer {
           .bind(userId, cutoff, asOfMs)
           .all<ActivityRow>(),
         db
-          .prepare('SELECT hr_zone_config_json FROM user_profiles WHERE user_id = ?')
+          .prepare('SELECT hr_zone_config_json, athlete_profile_json FROM user_profiles WHERE user_id = ?')
           .bind(userId)
-          .first<{ hr_zone_config_json: string }>(),
+          .first<{ hr_zone_config_json: string; athlete_profile_json: string | null }>(),
       ]);
 
       const hrConfig = parseJson<HrZoneConfig>(profileRow?.hr_zone_config_json);
+      const athleteProfile = parseJson<Record<string, unknown>>(profileRow?.athlete_profile_json);
       const health = computeRunHealth(results.map(rowToStoredActivity), asOfMs, hrConfig);
       if (!health) {
         return mcpText({
           status: 'insufficient_data',
           message: 'Need at least 2 runs in the last 28 days to compute ACWR training load.',
+          ...(athleteProfile ? { athleteProfile } : {}),
         });
       }
 
-      return mcpText({ asOf: new Date(asOfMs).toISOString(), ...health });
+      return mcpText({
+        asOf: new Date(asOfMs).toISOString(),
+        ...health,
+        ...(athleteProfile ? { athleteProfile } : {}),
+      });
     }
   );
 
@@ -787,15 +793,16 @@ export default {
               : env.DB.prepare('SELECT * FROM activities WHERE user_id = ? ORDER BY start_time DESC')
                   .bind(userId)
                   .all<ActivityRow>(),
-            env.DB.prepare('SELECT hr_zone_config_json FROM user_profiles WHERE user_id = ?')
+            env.DB.prepare('SELECT hr_zone_config_json, athlete_profile_json FROM user_profiles WHERE user_id = ?')
               .bind(userId)
-              .first<{ hr_zone_config_json: string }>(),
+              .first<{ hr_zone_config_json: string; athlete_profile_json: string | null }>(),
           ]);
 
           return jsonResponse({
             ok: true,
             activities: actRes.results.map(rowToStoredActivity),
             hrZoneConfig: parseJson<HrZoneConfig>(profRow?.hr_zone_config_json) ?? null,
+            athleteProfile: parseJson<Record<string, unknown>>(profRow?.athlete_profile_json) ?? null,
             serverTime: Date.now(),
           });
         }
@@ -804,6 +811,7 @@ export default {
           const body = (await req.json().catch(() => ({}))) as {
             activities?: StoredActivity[];
             hrZoneConfig?: HrZoneConfig;
+            athleteProfile?: Record<string, unknown>;
           };
           const items = Array.isArray(body.activities) ? body.activities : [];
           const now = Date.now();
@@ -875,15 +883,27 @@ export default {
             }
           }
 
-          if (body.hrZoneConfig) {
+          if (body.hrZoneConfig || body.athleteProfile) {
+            const existingProf = await env.DB
+              .prepare('SELECT hr_zone_config_json, athlete_profile_json FROM user_profiles WHERE user_id = ?')
+              .bind(userId)
+              .first<{ hr_zone_config_json: string; athlete_profile_json: string | null }>();
+            const nextHrJson = body.hrZoneConfig
+              ? JSON.stringify(body.hrZoneConfig)
+              : existingProf?.hr_zone_config_json || '{}';
+            const nextAthleteJson = body.athleteProfile
+              ? JSON.stringify(body.athleteProfile)
+              : existingProf?.athlete_profile_json ?? null;
+
             await env.DB.prepare(
-              `INSERT INTO user_profiles (user_id, hr_zone_config_json, updated_at)
-               VALUES (?, ?, ?)
+              `INSERT INTO user_profiles (user_id, hr_zone_config_json, athlete_profile_json, updated_at)
+               VALUES (?, ?, ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET
                  hr_zone_config_json = excluded.hr_zone_config_json,
+                 athlete_profile_json = excluded.athlete_profile_json,
                  updated_at = excluded.updated_at`
             )
-              .bind(userId, JSON.stringify(body.hrZoneConfig), now)
+              .bind(userId, nextHrJson, nextAthleteJson, now)
               .run();
           }
 

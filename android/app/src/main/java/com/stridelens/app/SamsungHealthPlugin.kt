@@ -39,6 +39,13 @@ class SamsungHealthPlugin : Plugin() {
         )
     }
 
+    private val optionalProfilePermissions: Set<Permission> by lazy {
+        setOf(
+            Permission.of(DataTypes.USER_PROFILE, AccessType.READ),
+            Permission.of(DataTypes.BODY_COMPOSITION, AccessType.READ)
+        )
+    }
+
     private fun isSamsungHealthInstalled(): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -129,13 +136,14 @@ class SamsungHealthPlugin : Plugin() {
         scope.launch {
             try {
                 val store = HealthDataService.getStore(context)
-                val alreadyGranted = store.getGrantedPermissions(requiredPermissions)
-                if (alreadyGranted.containsAll(requiredPermissions)) {
+                val allPermissions = requiredPermissions + optionalProfilePermissions
+                val alreadyGranted = store.getGrantedPermissions(allPermissions)
+                if (alreadyGranted.containsAll(allPermissions)) {
                     call.resolve(JSObject().apply { put("granted", true) })
                     return@launch
                 }
 
-                val granted = store.requestPermissions(requiredPermissions, act)
+                val granted = store.requestPermissions(allPermissions, act)
                 call.resolve(JSObject().apply {
                     put("granted", granted.containsAll(requiredPermissions))
                 })
@@ -272,6 +280,69 @@ class SamsungHealthPlugin : Plugin() {
                 call.reject(e.errorMessage ?: e.message ?: "Failed to read Samsung Health exercises")
             } catch (e: Exception) {
                 call.reject(e.message ?: "Failed to read Samsung Health exercises")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun readUserProfile(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.resolve(JSObject())
+            return
+        }
+
+        scope.launch {
+            try {
+                val store = HealthDataService.getStore(context)
+                val granted = store.getGrantedPermissions(optionalProfilePermissions)
+                val out = JSObject()
+
+                val userProfilePerm = Permission.of(DataTypes.USER_PROFILE, AccessType.READ)
+                if (granted.contains(userProfilePerm)) {
+                    try {
+                        val resp = store.readData(DataTypes.USER_PROFILE.readDataRequestBuilder.build())
+                        val point = resp.dataList.firstOrNull()
+                        if (point != null) {
+                            point.getValue(DataType.UserProfileDataType.HEIGHT)?.let { h ->
+                                if (h > 0f) out.put("heightCm", if (h <= 3f) (h * 100f).toDouble() else h.toDouble())
+                            }
+                            point.getValue(DataType.UserProfileDataType.WEIGHT)?.let { w ->
+                                if (w > 0f) out.put("weightKg", w.toDouble())
+                            }
+                            point.getValue(DataType.UserProfileDataType.DATE_OF_BIRTH)?.takeIf { it.isNotBlank() }?.let { dob ->
+                                out.put("birthDate", dob.trim())
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // best-effort
+                    }
+                }
+
+                val bodyCompPerm = Permission.of(DataTypes.BODY_COMPOSITION, AccessType.READ)
+                if (granted.contains(bodyCompPerm)) {
+                    try {
+                        val req = DataTypes.BODY_COMPOSITION.readDataRequestBuilder
+                            .setOrdering(Ordering.DESC)
+                            .setPageSize(1)
+                            .build()
+                        val resp = store.readData(req)
+                        val point = resp.dataList.firstOrNull()
+                        if (point != null) {
+                            point.getValue(DataType.BodyCompositionType.WEIGHT)?.let { w ->
+                                if (w > 0f) out.put("weightKg", w.toDouble())
+                            }
+                            point.getValue(DataType.BodyCompositionType.HEIGHT)?.let { h ->
+                                if (h > 0f) out.put("heightCm", if (h <= 3f) (h * 100f).toDouble() else h.toDouble())
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // best-effort
+                    }
+                }
+
+                call.resolve(out)
+            } catch (_: Exception) {
+                call.resolve(JSObject())
             }
         }
     }

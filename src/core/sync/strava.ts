@@ -1,4 +1,5 @@
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
+import type { AthleteProfile } from '../activity/athleteProfile';
 import type { ActivitySport, ParsedActivityCandidate } from '../activity/types';
 import { computeDedupHash } from '../activity/dedup';
 import type { RawArrays } from '../track/pipeline';
@@ -346,4 +347,20 @@ export async function fetchStravaActivityStreams(
   const raw = stravaStreamsToRawArrays(name, startTimeMs, streams);
   if (!raw) throw new Error('This Strava activity has no GPS coordinates.');
   return raw;
+}
+
+/** Best-effort read of Strava athlete weight. */
+export async function fetchStravaAthleteProfile(): Promise<AthleteProfile | null> {
+  try {
+    const tokens = await ensureValidStravaToken();
+    const res = await fetch('https://www.strava.com/api/v3/athlete', {
+      headers: { Authorization: `Bearer ${tokens.accessToken}` },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as { weight?: number } | null;
+    if (!data || typeof data.weight !== 'number' || data.weight <= 0) return null;
+    return { weightKg: data.weight, source: 'strava', updatedAt: Date.now() };
+  } catch {
+    return null;
+  }
 }

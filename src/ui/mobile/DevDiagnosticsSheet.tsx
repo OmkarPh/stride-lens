@@ -38,9 +38,13 @@ export function DevDiagnosticsSheet({
   const [storage, setStorage] = useState<StorageSummary | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmClear(false);
+      return;
+    }
     setLogs(getDiagnosticEntries().slice(-60).reverse());
 
     let cancelled = false;
@@ -135,22 +139,72 @@ export function DevDiagnosticsSheet({
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <b style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>
           Recent Events ({logs.length})
         </b>
-        <button
-          className="m-pill-btn"
-          style={{ height: 26, fontSize: 11, borderColor: 'rgba(255,122,122,0.45)', color: '#ff7a7a' }}
-          onClick={() => {
-            clearDiagnosticLogs();
-            setLogs([]);
-            setRefreshTick(t => t + 1);
-            onToast('Diagnostic logs cleared');
-          }}
-        >
-          Clear Logs
-        </button>
+        {confirmClear ? (
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span style={{ fontSize: 11, color: '#ff7a7a', fontWeight: 600 }}>Clear all?</span>
+            <button
+              className="m-pill-btn"
+              style={{ height: 26, fontSize: 11, borderColor: 'rgba(255,122,122,0.55)', color: '#ff7a7a' }}
+              onClick={() => {
+                clearDiagnosticLogs();
+                setLogs([]);
+                setConfirmClear(false);
+                setRefreshTick(t => t + 1);
+                onToast('Diagnostic logs cleared');
+              }}
+            >
+              Confirm
+            </button>
+            <button
+              className="m-pill-btn"
+              style={{ height: 26, fontSize: 11 }}
+              onClick={() => setConfirmClear(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <button
+              className="m-pill-btn"
+              style={{ height: 26, fontSize: 11, gap: 4 }}
+              disabled={logs.length === 0}
+              onClick={async () => {
+                const text = logs
+                  .map(e => `${e.ts.slice(11, 19)} [${e.level}] ${e.message}`)
+                  .join('\n');
+                try {
+                  await navigator.clipboard.writeText(text);
+                  onToast('Recent events copied');
+                } catch {
+                  onToast('Unable to copy logs');
+                }
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              <span>Copy</span>
+            </button>
+            <button
+              className="m-pill-btn"
+              style={{ height: 26, fontSize: 11, gap: 4, borderColor: 'rgba(255,122,122,0.45)', color: '#ff7a7a' }}
+              disabled={logs.length === 0}
+              onClick={() => setConfirmClear(true)}
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+              <span>Clear Logs</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div style={{

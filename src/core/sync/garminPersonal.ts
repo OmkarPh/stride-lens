@@ -1,9 +1,12 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import JSZip from 'jszip';
+import type { AthleteProfile } from '../activity/athleteProfile';
+import { buildZonesFromFloors, DEFAULT_RUNNER_AGE, type HrZoneConfig } from '../activity/zones';
 import { computeDedupHash } from '../activity/dedup';
 import { parseFitBuffer } from '../activity/parsers/fitParser';
 import type { ActivitySport, ParsedActivityCandidate } from '../activity/types';
+import { recordAction } from '../diagnostics/logger';
 import type { RawArrays } from '../track/pipeline';
 
 const GARMIN_CFG_KEY = 'stridelens:garmin:personal_cfg';
@@ -325,4 +328,158 @@ export async function fetchGarminPersonalActivityStreams(
     rawArrays: { ...parsed.rawArrays, name: fallbackName || parsed.rawArrays.name },
     thumbnailPoints: parsed.thumbnailPoints,
   };
+}
+
+/** Best-effort read of Garmin user settings & weight range (height, weight, birth date). */
+export async function fetchGarminPersonalProfile(): Promise<AthleteProfile | null> {
+  try {
+    const cfg = await loadGarminPersonalConfig();
+    const { accessToken, base } = await ensureGarminPersonalToken();
+    const headers = { Authorization: `Bearer ${accessToken}` };
+
+    const settingsUrl = appendRegionIfProxy(`${base}/userprofile-service/userprofile/settings`, cfg?.region);
+    const { status: settingsStatus, data } = await httpJson<{
+      userData?: { weight?: number; height?: number; birthDate?: string; birthYear?: number };
+      weight?: number;
+      height?: number;
+      birthDate?: string;
+      birthYear?: number;
+    }>(settingsUrl, 'GET', headers);
+
+    const out: AthleteProfile = { source: 'garmin', updatedAt: Date.now() };
+    if (settingsStatus >= 200 && settingsStatus < 300 && data) {
+      const src = data.userData ?? data;
+      if (typeof src.height === 'number') out.heightCm = src.height;
+      if (typeof src.weight === 'number') out.weightKg = src.weight;
+      if (typeof src.birthDate === 'string') out.birthDate = src.birthDate;
+      if (typeof src.birthYear === 'number') out.birthYear = src.birthYear;
+    }
+
+    let infoStatus: number | undefined;
+    if (!out.birthDate) {
+      const infoUrl = appendRegionIfProxy(`${base}/userprofile-service/userprofile/personal-information`, cfg?.region);
+      const infoRes = await httpJson<{ birthDate?: string; userInfo?: { birthDate?: string } }>(infoUrl, 'GET', headers);
+      infoStatus = infoRes.status;
+      if (infoRes.status >= 200 && infoRes.status < 300) {
+        const bd = infoRes.data?.birthDate ?? infoRes.data?.userInfo?.birthDate;
+        if (typeof bd === 'string') out.birthDate = bd;
+      }
+    }
+
+    let weightStatus: number | undefined;
+    if (out.weightKg == null) {
+      const end = new Date().toISOString().slice(0, 10);
+      const start = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+      const weightUrl = appendRegionIfProxy(`${base}/weight-service/weight/range/${start}/${end}`, cfg?.region);
+      const weightRes = await httpJson<{
+        dailyWeightSummaries?: Array<{ latestWeight?: { weight?: number }; allWeightMetrics?: Array<{ weight?: number }> }>;
+        totalAverage?: { weight?: number };
+      }>(weightUrl, 'GET', headers);
+      weightStatus = weightRes.status;
+      if (weightRes.status >= 200 && weightRes.status < 300 && weightRes.data) {
+        const summaries = weightRes.data.dailyWeightSummaries;
+        const latest = Array.isArray(summaries) && summaries.length > 0 ? summaries[summaries.length - 1] : undefined;
+        const rawW =
+          latest?.latestWeight?.weight ??
+          latest?.allWeightMetrics?.[0]?.weight ??
+          weightRes.data.totalAverage?.weight;
+        if (typeof rawW === 'number' && rawW > 0) out.weightKg = rawW;
+      }
+    }
+
+    recordAction('garmin:profile_fetch', {
+      settingsStatus,
+      settingsKeys: data && typeof data === 'object' ? Object.keys(data).slice(0, 15).join(',') : typeof data,
+      userDataKeys: data?.userData && typeof data.userData === 'object' ? Object.keys(data.userData).slice(0, 15).join(',') : undefined,
+      infoStatus,
+      weightStatus,
+      gotHeight: out.heightCm != null,
+      gotWeight: out.weightKg != null,
+      gotBirthDate: Boolean(out.birthDate),
+    });
+
+    if (out.heightCm == null && out.weightKg == null && !out.birthDate && out.birthYear == null) return null;
+    return out;
+  } catch (err) {
+    recordAction('garmin:profile_fetch_err', {
+      msg: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
+interface GarminHrZoneEntry {
+  sport?: string;
+  zone1Floor?: number;
+  zone2Floor?: number;
+  zone3Floor?: number;
+  zone4Floor?: number;
+  zone5Floor?: number;
+  maxHeartRate?: number;
+  maxHeartRateUsed?: number;
+}
+
+/** Best-effort read of Garmin configured heart rate zones (`/biometric-service/heartRateZones/v2`). */
+export async function fetchGarminHeartRateZones(fallbackAge = DEFAULT_RUNNER_AGE): Promise<HrZoneConfig | null> {
+  try {
+    const cfg = await loadGarminPersonalConfig();
+    const { accessToken, base } = await ensureGarminPersonalToken();
+    const url = appendRegionIfProxy(`${base}/biometric-service/heartRateZones/v2`, cfg?.region);
+    const { status, data } = await httpJson<GarminHrZoneEntry[] | { heartRateZones?: GarminHrZoneEntry[] }>(
+      url,
+      'GET',
+      { Authorization: `Bearer ${accessToken}` },
+    );
+
+    const list = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.heartRateZones)
+        ? data.heartRateZones
+        : [];
+
+    const entry =
+      list.find(z => z.sport?.toUpperCase() === 'RUNNING') ??
+      list.find(z => z.sport?.toUpperCase() === 'GENERIC' || z.sport?.toUpperCase() === 'DEFAULT') ??
+      list[0];
+
+    if (
+      status < 200 ||
+      status >= 300 ||
+      !entry ||
+      typeof entry.zone1Floor !== 'number' ||
+      typeof entry.zone2Floor !== 'number' ||
+      typeof entry.zone3Floor !== 'number' ||
+      typeof entry.zone4Floor !== 'number' ||
+      typeof entry.zone5Floor !== 'number'
+    ) {
+      recordAction('garmin:hr_zones', { status, count: list.length, ok: false });
+      return null;
+    }
+
+    const rawMax = entry.maxHeartRateUsed ?? entry.maxHeartRate ?? entry.zone5Floor + 15;
+    const ageEstimate =
+      fallbackAge === DEFAULT_RUNNER_AGE && rawMax >= 120 && rawMax <= 215
+        ? Math.max(15, Math.min(90, Math.round(220 - rawMax)))
+        : fallbackAge;
+
+    const config = buildZonesFromFloors(
+      [entry.zone1Floor, entry.zone2Floor, entry.zone3Floor, entry.zone4Floor, entry.zone5Floor],
+      rawMax,
+      ageEstimate,
+    );
+
+    recordAction('garmin:hr_zones', {
+      status,
+      sport: entry.sport,
+      maxHr: rawMax,
+      ok: Boolean(config),
+    });
+
+    return config;
+  } catch (err) {
+    recordAction('garmin:hr_zones_err', {
+      msg: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
