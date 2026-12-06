@@ -4,6 +4,31 @@ import type { BestEffortsMap, PaceBucketsKm, PaceHistogramKm } from './bestEffor
 export type ActivitySource = 'strava' | 'samsung' | 'garmin' | 'gpx_manual';
 export type ActivitySport = 'run' | 'trail_run' | 'walk' | 'hike' | 'ride';
 
+export interface SplitSummary {
+  km: number;
+  paceSec: number;
+  gapSec?: number;
+  avgHr?: number;
+  elevDelta?: number;
+}
+
+export interface HrZoneSummaryRow {
+  zone: number;
+  label: string;
+  sec: number;
+  pct: number;
+}
+
+export interface CardiacDriftSummary {
+  driftPct: number;
+  firstHalfHr: number;
+  secondHalfHr: number;
+  label: string;
+}
+
+/** Compact trace tuple: [distM, elapsedSec, hr | null, eleM | null, lon5, lat5] */
+export type TraceSamplePoint = [number, number, number | null, number | null, number, number];
+
 export interface StoredActivity {
   id: string;
   source: ActivitySource;
@@ -27,6 +52,14 @@ export interface StoredActivity {
   paceBuckets?: PaceBucketsKm;
   /** Pre-computed 15s/km pace histogram (km per bin) for runner-adaptive pace zones */
   paceHist?: PaceHistogramKm;
+  /** Pre-computed per-km splits summary */
+  splitsSummary?: SplitSummary[];
+  /** Pre-computed HR zone time distribution */
+  hrZones?: HrZoneSummaryRow[];
+  /** Pre-computed aerobic cardiac drift summary */
+  cardiacDrift?: CardiacDriftSummary;
+  /** Downsampled (~120 pts) GPS + HR + elevation trace for AI/analytics */
+  traceSample?: TraceSamplePoint[];
 }
 
 export interface ParsedActivityCandidate extends StoredActivity {

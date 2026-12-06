@@ -1,0 +1,9 @@
+name = "stridelens-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stridelens-db"
+database_id = "56280ca6-ef64-4e0f-85e6-a38d27ffa3ab"

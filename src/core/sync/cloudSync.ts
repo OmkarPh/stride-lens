@@ -2,7 +2,7 @@ import type { StoredActivity } from '../activity/types';
 import type { HrZoneConfig } from '../activity/zones';
 
 const CLOUD_SYNC_KEY = 'stridelens:cloudSync';
-export const DEFAULT_CLOUD_SYNC_URL = 'https://stride-lens.vercel.app/api/sync';
+export const DEFAULT_CLOUD_SYNC_URL = 'https://stridelens-api.stridelens.workers.dev/api/sync';
 
 export interface CloudSyncConfig {
   userId?: string;
@@ -11,6 +11,7 @@ export interface CloudSyncConfig {
   mcpToken?: string;
   lastSyncedAt?: number;
   lastSyncedCount?: number;
+  syncedSignatures?: Record<string, string>;
 }
 
 export interface CloudSyncPushResult {
@@ -38,6 +39,9 @@ export function loadCloudSyncConfig(): CloudSyncConfig {
       mcpToken: parsed.mcpToken?.trim() || '',
       lastSyncedAt: typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : undefined,
       lastSyncedCount: typeof parsed.lastSyncedCount === 'number' ? parsed.lastSyncedCount : undefined,
+      syncedSignatures: parsed.syncedSignatures && typeof parsed.syncedSignatures === 'object'
+        ? parsed.syncedSignatures
+        : undefined,
     };
   } catch {
     return { syncUrl: DEFAULT_CLOUD_SYNC_URL, syncKey: '' };
@@ -46,10 +50,22 @@ export function loadCloudSyncConfig(): CloudSyncConfig {
 
 export function saveCloudSyncConfig(config: CloudSyncConfig): void {
   try {
-    localStorage.setItem(CLOUD_SYNC_KEY, JSON.stringify(config));
+    const prev = loadCloudSyncConfig();
+    const targetChanged = prev.syncUrl !== config.syncUrl || (prev.syncKey && prev.syncKey !== config.syncKey);
+    const merged: CloudSyncConfig = {
+      ...config,
+      syncedSignatures: targetChanged
+        ? undefined
+        : (config.syncedSignatures ?? prev.syncedSignatures),
+    };
+    localStorage.setItem(CLOUD_SYNC_KEY, JSON.stringify(merged));
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function activitySyncSignature(a: StoredActivity): string {
+  return `${a.name}|${a.sport}|${Math.round(a.distanceMeters)}|${Math.round(a.durationSec)}|${a.hasFullStreams ? 1 : 0}|${a.bestEfforts ? 1 : 0}|${a.splitsSummary ? 1 : 0}|${a.hrZones ? 1 : 0}|${a.traceSample ? 1 : 0}`;
 }
 
 function replaceApiSuffix(syncUrl: string, endpoint: 'mcp' | 'register'): string {
@@ -99,6 +115,17 @@ export async function pushToCloud(
   initialCfg = loadCloudSyncConfig()
 ): Promise<CloudSyncPushResult> {
   const cfg = await ensureCloudAccount(initialCfg);
+  const prevSigs = cfg.syncedSignatures ?? {};
+  const changed = activities.filter(a => prevSigs[a.id] !== activitySyncSignature(a));
+
+  if (changed.length === 0 && !hrZoneConfig) {
+    return {
+      upserted: 0,
+      modified: 0,
+      total: cfg.lastSyncedCount ?? activities.length,
+      serverTime: Date.now(),
+    };
+  }
 
   const res = await fetch(cfg.syncUrl, {
     method: 'POST',
@@ -106,7 +133,7 @@ export async function pushToCloud(
       'Content-Type': 'application/json',
       'x-stridelens-key': cfg.syncKey,
     },
-    body: JSON.stringify({ activities, hrZoneConfig }),
+    body: JSON.stringify({ activities: changed, hrZoneConfig }),
   });
 
   const data = (await res.json().catch(() => ({}))) as Partial<CloudSyncPushResult> & { error?: string };
@@ -114,8 +141,13 @@ export async function pushToCloud(
     throw new Error(data.error || `Cloud push failed (${res.status})`);
   }
 
+  const nextSigs: Record<string, string> = { ...prevSigs };
+  for (const a of changed) {
+    nextSigs[a.id] = activitySyncSignature(a);
+  }
+
   const result: CloudSyncPushResult = {
-    upserted: data.upserted ?? 0,
+    upserted: data.upserted ?? changed.length,
     modified: data.modified ?? 0,
     total: data.total ?? activities.length,
     serverTime: data.serverTime ?? Date.now(),
@@ -125,6 +157,7 @@ export async function pushToCloud(
     ...cfg,
     lastSyncedAt: result.serverTime,
     lastSyncedCount: result.total,
+    syncedSignatures: nextSigs,
   });
 
   return result;

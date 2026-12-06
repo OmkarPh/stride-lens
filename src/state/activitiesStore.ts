@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import type { RawArrays } from '../core/track/pipeline';
 import { markDuplicates } from '../core/activity/dedup';
+import { enrichActivityAnalytics } from '../core/activity/cloudSummary';
 import {
   computeBestEffortsFromStreams,
   computePaceBucketsFromStreams,
@@ -500,7 +501,21 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
 
   syncToCloudNow: async () => {
     const { activities, hrZoneConfig } = get();
-    return pushToCloud(activities, hrZoneConfig);
+    let changed = false;
+    const enrichedList = await Promise.all(
+      activities.map(async (a) => {
+        if (!a.hasFullStreams || (a.splitsSummary && a.traceSample)) return a;
+        const ser = await idbGet<SerializedRawArrays>(`${STREAMS_PREFIX}${a.id}`).catch(() => undefined);
+        if (!ser) return a;
+        changed = true;
+        return enrichActivityAnalytics(a, deserializeRawArrays(ser), hrZoneConfig);
+      })
+    );
+    if (changed) {
+      set({ activities: enrichedList });
+      await idbSet(ACTIVITIES_KEY, enrichedList).catch(() => {});
+    }
+    return pushToCloud(enrichedList, hrZoneConfig);
   },
 
   pullFromCloudNow: async () => {
