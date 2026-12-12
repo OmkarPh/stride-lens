@@ -12,19 +12,11 @@
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/timeline.jpeg" width="30%" alt="Timeline — activity feed" />
-  &nbsp;
-  <img src="docs/screenshots/flyover.jpeg" width="30%" alt="3D Flyover — Globe intro & MapLibre 3D terrain with live telemetry HUD" />
-  &nbsp;
-  <img src="docs/screenshots/mcp.jpeg" width="30%" alt="Cloud Sync & Remote MCP — AI assistant setup for ChatGPT, Claude & editors" />
-</p>
+| <img src="docs/screenshots/timeline.jpeg" alt="Timeline — activity feed" /> | <img src="docs/screenshots/flyover.jpeg" alt="3D Flyover — Globe intro & MapLibre 3D terrain with live telemetry HUD" /> | <img src="docs/screenshots/mcp.jpeg" alt="Cloud Sync & Remote MCP — AI assistant setup for ChatGPT, Claude & editors" /> |
+| :---: | :---: | :---: |
+| <sub>📋 **Activity Timeline**</sub> | <sub>🌍 **3D Flyover**</sub> | <sub>🤖 **MCP**</sub> |
 
-<p align="center">
-  <sub>📋 Activity Timeline &nbsp;·&nbsp; 🌍 Globe &amp; 3D Flyover &nbsp;·&nbsp; 🤖 Cloud Sync &amp; MCP</sub>
-</p>
-
-| 🌍 Globe Intro & 3D Terrain | 🏃 3D Route & Live Stats HUD |
+| | |
 | :---: | :---: |
 | https://github.com/user-attachments/assets/4c75b416-24bd-4aca-b5f7-dd5c0d9ef6e0 | https://github.com/user-attachments/assets/f2aa0000-1017-4903-b610-1715e8cdaf3d |
 
