@@ -78,11 +78,14 @@ export function setRoute(map: Map, track: Route3DTrack, accent = ROUTE_COLOR, ex
     return;
   }
 
+  // Insert route & markers before 3D buildings (fill-extrusion) so buildings occlude the path behind/between them.
+  const beforeBuilding = map.getStyle().layers.find(l => l.type === 'fill-extrusion')?.id;
+
   const layer = new Route3DLayer();
   layer.setTrack(track, accent, exaggeration);
   layer.setProgress(0);
   state.set(map, { layer, atFinish: false, startOpacity: 0 });
-  map.addLayer(layer);
+  map.addLayer(layer, beforeBuilding);
 
   map.addSource('route-start', { type: 'geojson', data: pointFeature(start) });
   map.addLayer({
@@ -91,7 +94,7 @@ export function setRoute(map: Map, track: Route3DTrack, accent = ROUTE_COLOR, ex
       'circle-radius': 9, 'circle-color': '#2ED47A', 'circle-opacity': 0,
       'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3, 'circle-stroke-opacity': 0,
     },
-  });
+  }, beforeBuilding);
 
   if (!map.hasImage('finish-checker')) {
     map.addImage('finish-checker', createFinishCheckerImage());
@@ -110,7 +113,7 @@ export function setRoute(map: Map, track: Route3DTrack, accent = ROUTE_COLOR, ex
     paint: {
       'icon-opacity': 0,
     },
-  });
+  }, beforeBuilding);
 }
 
 export function setRouteAccent(map: Map, accent: string) {
