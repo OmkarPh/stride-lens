@@ -5,7 +5,7 @@
 <h1 align="center">StrideLens</h1>
 
 <p align="center">
-  Turn any GPX track into a 3D flyover video with dynamic telemetry overlays, entirely in the browser. Zero server required.
+  MCP for AI agents, 3D run flyovers &amp; stats analysis for your runs — no membership needed.
 </p>
 
 ---
@@ -13,29 +13,35 @@
 ## Screenshots
 
 <p align="center">
-  <img src="tmp/screenshots/screen1-timeline.svg" width="30%" alt="Timeline — activity feed with route thumbnails" />
+  <img src="docs/screenshots/timeline.jpeg" width="30%" alt="Timeline — activity feed" />
   &nbsp;
-  <img src="tmp/screenshots/screen2-flyover.svg" width="30%" alt="3D Flyover — MapLibre terrain map with live telemetry HUD" />
+  <img src="docs/screenshots/flyover.jpeg" width="30%" alt="3D Flyover — Globe intro & MapLibre 3D terrain with live telemetry HUD" />
   &nbsp;
-  <img src="tmp/screenshots/screen3-export.svg" width="30%" alt="Export — 1080p MP4 export dialog with progress" />
+  <img src="docs/screenshots/mcp.jpeg" width="30%" alt="Cloud Sync & Remote MCP — AI assistant setup for ChatGPT, Claude & editors" />
 </p>
 
 <p align="center">
-  <sub>📋 Activity Timeline &nbsp;·&nbsp; 🚁 3D Flyover + Live HUD &nbsp;·&nbsp; 🎬 MP4 Export Dialog</sub>
+  <sub>📋 Activity Timeline &nbsp;·&nbsp; 🌍 Globe &amp; 3D Flyover &nbsp;·&nbsp; 🤖 Cloud Sync &amp; MCP</sub>
 </p>
+
+| 🌍 Globe Intro & 3D Terrain | 🏃 3D Route & Live Stats HUD |
+| :---: | :---: |
+| https://github.com/user-attachments/assets/4c75b416-24bd-4aca-b5f7-dd5c0d9ef6e0 | https://github.com/user-attachments/assets/f2aa0000-1017-4903-b610-1715e8cdaf3d |
 
 ---
 
-Powered by MapLibre GL JS 3D terrain, high-resolution satellite imagery, Mapterhorn & AWS Terrarium DEM tiles, and client-side WebCodecs + Mediabunny MP4 video export.
+Powered by MapLibre GL JS 3D globe &amp; terrain, Esri World Imagery &amp; OpenFreeMap, Mapterhorn &amp; AWS Terrarium DEM tiles, client-side WebCodecs + Mediabunny MP4 export, and a Cloudflare Workers + D1 Remote MCP backend.
 
 ## Features
 
-- 🚁 **Strava-Style Cinematic Flight:** Vertical top-down sky descent easing into a forward chase camera tracking the runner.
-- 🛰️ **3D Terrain & Satellite Imagery:** Sub-meter satellite textures overlaid with dynamic hillshading and elevation exaggeration.
+- 🤖 **Remote MCP for AI Agents:** Connect your synced runs, splits, HR zones, and athlete profile directly to **ChatGPT**, **Claude** (Web, Mobile, Desktop), **Cursor**, **VS Code**, and **Antigravity / Windsurf**.
+- 🌍 **Globe Intro &amp; 3D Flyovers:** Starts with a north-up Earth spin before zooming into a Strava-style 3D chase flight (`Outdoor` with 3D building occlusion or `Satellite`).
 - ⏱️ **Telemetry Overlays (HUD):** Smoothed pace, distance, elevation profile sparkline, grade, heart rate, and elapsed time.
-- 🌓 **Dark & Light Mode:** Modern dark UI with automatic system preference detection and an instant header theme toggle.
-- 🎬 **Frame-Exact MP4 Export:** 1080p / 720p 60/30 fps client-side WebCodecs H.264 export matching the preview frame for frame.
-- 🔒 **100% Private:** GPX coordinates and user data remain strictly in browser memory and are never uploaded to any server.
+- 📊 **Deep Running Stats &amp; Run Health:** Kilometre splits, Grade-Adjusted Pace (GAP), HR zones, Cardiac Drift, Best Efforts / PRs, Race Time Predictor, ACWR training load, and shareable run cards.
+- 🔄 **Multi-Source Sync &amp; Imports:** Sync from **Garmin Personal API** and **Samsung Health Data SDK** (Android), or import `.gpx`, `.fit`, and Samsung `.zip` files.
+- 🎬 **Frame-Exact MP4 Export:** 1080p / 720p 30 fps client-side WebCodecs H.264 export with Saved Videos library.
+- ☁️ **Optional Google Sign-In &amp; Cloud Sync:** Local-first by default; sign in with Google for automatic cross-device D1 sync and per-user MCP access.
+- 🌓 **Dark &amp; Light Mode:** Modern dark/light UI with automatic system preference detection.
 
 ## Quick Start
 

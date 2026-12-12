@@ -199,7 +199,7 @@ footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule);
 <main>
 <header class="hero">
   <h1>StrideLens<br>build plan</h1>
-  <p class="lede">A free, personal app that takes a GPX file, shared from another app or picked from storage, and turns it into a Strava-style 3D flyover video with customisable live stats.</p>
+  <p class="lede">A free running companion for Web/PWA and Android: connect your runs to AI agents via Remote MCP, generate Strava-style 3D Globe &amp; terrain flyover videos (1080p MP4), and explore deep running analytics — with optional Google Sign-In &amp; Cloudflare D1 sync.</p>
   <svg viewBox="0 0 900 220" role="img" aria-label="Topographic contour lines with a route climbing across them">
     <g fill="none" stroke="var(--contour)" stroke-width="1.4">
       <path d="M0 190 C120 170 210 196 330 172 S560 120 690 140 S850 178 900 160"/>
@@ -214,20 +214,23 @@ footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule);
     <circle cx="520" cy="58" r="8" fill="var(--route)"/>
     <circle cx="520" cy="58" r="15" fill="none" stroke="var(--route)" stroke-width="2" opacity="0.4"/>
   </svg>
-  <p class="meta">Owner: Omkar. Status: plan, before prototype. Platforms: Android and iOS. Prepared November 27, 2026.</p>
+  <p class="meta">Owner: Omkar. Status: Active (Web/PWA, Android Capacitor 8 APK, Cloudflare Workers + D1). Updated December 12, 2026. (See <code>docs/BUILD_PLAN.md</code> for live task tracking.)</p>
 </header>
 
 <section id="summary">
 <h2>Summary and scope</h2>
-<p>The app is a <strong>web application wrapped in thin native shells for Android and iOS</strong>. Everything that matters, from GPX processing to the 3D map, the camera, the overlays and the video encoder, runs as TypeScript inside a WebView. That keeps the codebase in the world you already know, lets you develop and debug in desktop Chrome, and confines native work on each platform to two jobs that the web cannot do well on a phone: receiving a file shared from another app, and saving the finished video to the gallery.</p>
+<div class="callout ok" style="margin-bottom:1.25rem;">
+  <strong>Current State (Dec 12, 2026):</strong> Core 3D Flyover Studio (with default <strong>Globe intro</strong>, 40° north-up Earth spin, and 3D building path occlusion), 1080p MP4 export, Running Analytics (Splits, GAP, HR Zones, Best Efforts, Race Predictor, ACWR), Multi-Source Sync (Garmin Personal API, Samsung Health Data SDK, GPX/FIT/ZIP), Optional Google Sign-In, Automatic Cloud Sync (Cloudflare D1), and Remote MCP Server (<code>/api/mcp</code> for ChatGPT, Claude, Cursor, VS Code, Antigravity) are all <strong>implemented and deployed</strong>.
+</div>
+<p>The app is a <strong>web application wrapped in thin native shells for Android (Capacitor 8) and iOS</strong>. Everything that matters, from GPX/FIT processing to the 3D globe &amp; terrain map, camera, overlays, analytics, and WebCodecs video encoder, runs as TypeScript inside a WebView, paired with an optional Cloudflare Workers + D1 backend for cross-device sync and Remote MCP.</p>
 
 <div class="decisions">
-  <div><h4>Map engine</h4><p><span class="pick">MapLibre GL JS 5</span>Open-source WebGL map renderer with 3D terrain, sky and full camera control.</p></div>
-  <div><h4>Map data</h4><p><span class="pick">OpenFreeMap + AWS Terrain Tiles</span>Free, no API key, and allow video use with attribution. Optional EOX satellite.</p></div>
-  <div><h4>Video encoding</h4><p><span class="pick">WebCodecs + Mediabunny</span>Hardware H.264 encoder in the browser, muxed to MP4.</p></div>
-  <div><h4>App shell</h4><p><span class="pick">Capacitor 7 (Android + iOS)</span>Generates the Android Studio and Xcode projects around your web build. One small custom plugin per platform.</p></div>
-  <div><h4>UI</h4><p><span class="pick">React + Vite + TypeScript</span>Editor, settings and library screens. The map itself is driven imperatively.</p></div>
-  <div><h4>Not Mapbox</h4><p><span class="pick">Why</span>Mapbox terms forbid sharing map video online without purchased video rights.</p></div>
+  <div><h4>Map engine</h4><p><span class="pick">MapLibre GL JS 5.6</span>Open-source WebGL map renderer with 3D globe, terrain, sky, 3D building occlusion, and full camera control.</p></div>
+  <div><h4>Map &amp; DEM data</h4><p><span class="pick">OpenFreeMap + Mapterhorn / AWS</span>Free, no API key, video-friendly with attribution, plus Esri World Imagery satellite.</p></div>
+  <div><h4>Video encoding</h4><p><span class="pick">WebCodecs + Mediabunny</span>Hardware H.264 encoder in the browser, muxed to MP4 with Saved Videos library.</p></div>
+  <div><h4>App shell</h4><p><span class="pick">Capacitor 8 (Android + iOS)</span>Native Android shell with Samsung Health SDK, Health Connect, share/clipboard/external-browser bridges.</p></div>
+  <div><h4>Backend &amp; MCP</h4><p><span class="pick">Cloudflare Workers + D1</span>Optional Google OAuth, incremental activity/profile/HR-zone sync, and Remote MCP (<code>/api/mcp</code>).</p></div>
+  <div><h4>UI &amp; State</h4><p><span class="pick">React + Vite + Zustand</span>Local-first IndexedDB storage, 5-tab mobile studio, running analytics, and dark/light theme.</p></div>
 </div>
 
 <h3>Goals</h3>
@@ -1692,13 +1695,15 @@ npx wrangler deploy                            # prints https://flyover-auth.<yo
 </section>
 
 <section id="later">
-<h2>Later</h2>
+<h2>Later &amp; Remaining Roadmap</h2>
 <ul>
-  <li><strong>iOS Share Extension.</strong> Only if some app you use shares GPX data in a way document types do not catch. It is a separate small Swift target plus an App Group to hand the file to the main app, the hardest native piece in the project, so do it only when there is a concrete need.</li>
-  <li><strong>More formats.</strong> TCX via <code>@tmcw/togeojson</code>; FIT files (Garmin’s binary format) via a FIT parser library in the worker.</li>
-  <li><strong>Photos on the route.</strong> Place photos taken during the activity at their timestamp and pop them up as the dot passes.</li>
-  <li><strong>Music.</strong> Add an audio track with Mediabunny’s audio sources and trim it to the video length.</li>
-  <li><strong>Background export.</strong> Would need native rendering with MapLibre Native in a foreground service; a significant rewrite, only if truly needed.</li>
+  <li><strong>Shipped since Nov 27 plan:</strong> FIT &amp; Samsung Health ZIP ingestion, Garmin Personal API (activities, weight, HR zones), Samsung Health Data SDK (Android), Optional Google Sign-In, Automatic Cloudflare D1 Cloud Sync, Remote MCP Server (ChatGPT, Claude, Cursor, VS Code, Antigravity), Running Analytics (Splits, GAP, HR Zones, Best Efforts, Race Predictor, ACWR, Shareable Run Cards), Globe Intro (default), and 3D building path occlusion.</li>
+  <li><strong>Preview Tile Prefetching (<code>z=1..12</code>):</strong> Extend <code>prefetchTiles.ts</code> beyond <code>z=13..14</code> so live preview stays crisp during the fast Globe zoom-in (MP4 export already waits for all tiles via <code>waitForIdle</code>).</li>
+  <li><strong>Native Android Google One-Tap:</strong> Add an Android OAuth Client ID (<code>com.stridelens.app</code> + SHA-1) and <code>serverClientId</code> for a native Credential Manager bottom sheet.</li>
+  <li><strong>ChatGPT App Directory Publishing:</strong> Serve <code>/.well-known/openai-apps-challenge</code>, Privacy Policy, and Terms of Service, and complete OpenAI organization KYC/KYB verification.</li>
+  <li><strong>Music &amp; Audio:</strong> Add background audio tracks with Mediabunny audio muxing.</li>
+  <li><strong>Interactive Milestones &amp; Route Photos:</strong> Animated km/mi split callouts, geotagged photo popups, and start/end route trimming.</li>
+  <li><strong>iOS Native Shell &amp; HealthKit:</strong> Build the Xcode / HealthKit shell when targeting native iOS distribution (currently iOS uses PWA via Safari/Chrome).</li>
 </ul>
 </section>
 
