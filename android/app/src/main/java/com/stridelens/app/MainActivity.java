@@ -116,6 +116,32 @@ public class MainActivity extends BridgeActivity {
                         return false;
                     }
                 }
+
+                @JavascriptInterface
+                public boolean openInExternalBrowser(String url) {
+                    try {
+                        Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"));
+                        probe.addCategory(Intent.CATEGORY_BROWSABLE);
+                        android.content.pm.ResolveInfo resolved = getPackageManager().resolveActivity(
+                            probe,
+                            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+                        );
+                        String browserPkg = (resolved != null && resolved.activityInfo != null)
+                            ? resolved.activityInfo.packageName
+                            : null;
+
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        if (browserPkg != null && !"android".equals(browserPkg) && !browserPkg.contains("resolver")) {
+                            intent.setPackage(browserPkg);
+                        }
+                        runOnUiThread(() -> startActivity(intent));
+                        return true;
+                    } catch (Exception e) {
+                        return false;
+                    }
+                }
             }, "StrideLensNative");
         }
     }

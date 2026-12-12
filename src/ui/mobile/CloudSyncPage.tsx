@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import {
   DEFAULT_CLOUD_SYNC_URL,
@@ -278,14 +279,28 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
         href="https://chatgpt.com/plugins"
         target="_blank"
         rel="noopener noreferrer"
+        onClick={e => {
+          if (Capacitor.isNativePlatform()) {
+            e.preventDefault();
+            const url = 'https://chatgpt.com/plugins';
+            const nativeBridge = (window as unknown as {
+              StrideLensNative?: { openInExternalBrowser?: (u: string) => boolean };
+            }).StrideLensNative;
+            if (!nativeBridge?.openInExternalBrowser?.(url)) {
+              void Browser.open({ url });
+            }
+          }
+        }}
         style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'underline' }}
       >
         chatgpt.com/plugins
       </a>{' '}
       &gt; <b>Add</b> dropdown &gt; <b>Add custom MCP server</b>.
     </li>,
-    <li key="cg3">Enter <b>Name</b> (<CodePath>StrideLens</CodePath>) and <b>Connection / Server URL</b> below (your token is already in it).</li>,
-    <li key="cg4">Select <b>No authentication</b> and click <b>Create as a plugin</b>.</li>,
+    <li key="cg3">Enter <b>Name</b> (<CodePath>StrideLens</CodePath>) &amp; <b>Connection / Server URL</b> below (your token is already in it).</li>,
+    <li key="cg4">
+      Select <b>No authentication</b>, check <b>&quot;I understand and want to continue&quot;</b>, click <b>Create as a plugin</b>, &amp; click <b>Create Plugin</b> if a confirmation popup appears.
+    </li>,
   ];
   const toolDetails: Record<
     AiToolId,
@@ -296,8 +311,8 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
       hint: (
         <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <li>Open Claude &gt; <b>Sidebar &gt; Plugins &gt; Add</b> dropdown &gt; <b>Add custom connector</b>.</li>
-          <li>Paste the <b>Server URL</b> below (<b>Name</b>, <b>API key</b>, and <b>Send as: Authorization: Bearer</b> auto-fill).</li>
-          <li>Paste the <b>API Key</b> below and save.</li>
+          <li>Paste the <b>Server URL</b> below (<b>Name</b>, <b>API key</b>, &amp; <b>Send as: Authorization: Bearer</b> auto-fill).</li>
+          <li>Paste the <b>API Key</b> below &amp; save.</li>
         </ol>
       ),
       isJson: false,
@@ -321,7 +336,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
           <li>
             If the file is empty, paste the whole JSON below. If it has other settings without <CodePath>&quot;mcpServers&quot;</CodePath>, add the <CodePath>&quot;mcpServers&quot;: &#123; ... &#125;</CodePath> block inside the outer <CodePath>&#123; &#125;</CodePath>. If <CodePath>&quot;mcpServers&quot;</CodePath> is already there, only add the <CodePath>&quot;stridelens&quot;</CodePath> entry inside it.
           </li>
-          <li>Save and restart Claude Desktop.</li>
+          <li>Save &amp; restart Claude Desktop.</li>
         </ol>
       ),
       isJson: true,
@@ -349,12 +364,12 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
       hint: (
         <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <li>Open Claude &gt; <b>Sidebar &gt; Settings</b> (or Profile icon) &gt; <b>Connectors &gt; + / Add &gt; Add custom connector</b>.</li>
-          <li>Enter <b>Name</b> (<CodePath>StrideLens</CodePath>) and <b>Server URL</b> below.</li>
+          <li>Enter <b>Name</b> (<CodePath>StrideLens</CodePath>) &amp; <b>Server URL</b> below.</li>
           <li>
             Under <b>Authentication</b>, select <b>No sign-in</b>{' '}
             <span style={{ color: 'var(--muted)' }}>(a warning about sign-in / API keys appears—that&apos;s expected, continue below)</span>.
           </li>
-          <li>Under <b>Request headers</b>, paste the <b>Header Name</b> and <b>Header Value</b> below and tap <b>Add</b>.</li>
+          <li>Under <b>Request headers</b>, paste the <b>Header Name</b> &amp; <b>Header Value</b> below &amp; tap <b>Add</b>.</li>
         </ol>
       ),
       isJson: false,
@@ -375,11 +390,11 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
       hint: (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div>
-            The ChatGPT mobile app cannot add custom MCP servers directly, add it once on <b>chatgpt.com</b> (same account) and it syncs to your phone:
+            The ChatGPT mobile app cannot add custom MCP servers directly, add it once on <b>chatgpt.com</b> (same account) &amp; it syncs to your phone:
           </div>
           <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
             {chatGptWebSteps}
-            <li>Open the <b>ChatGPT mobile app</b> and start a new chat—your <b>StrideLens</b> plugin will appear automatically.</li>
+            <li>Open the <b>ChatGPT mobile app</b> &amp; start a new chat - you should be able to use <b>StrideLens</b> plugin.</li>
           </ol>
         </div>
       ),
@@ -401,7 +416,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
               </li>
             </ul>
           </li>
-          <li>Paste the JSON below and save.</li>
+          <li>Paste the JSON below &amp; save.</li>
         </ol>
       ),
       isJson: true,
@@ -441,7 +456,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
               </li>
             </ul>
           </li>
-          <li>Paste the JSON below and save.</li>
+          <li>Paste the JSON below &amp; save.</li>
         </ol>
       ),
       isJson: true,
@@ -466,7 +481,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
         <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <li>Press <CodePath>Cmd+Shift+P</CodePath> (Mac) or <CodePath>Ctrl+Shift+P</CodePath> (Windows).</li>
           <li>Run <CodePath>MCP: Open User Configuration</CodePath> (or open <CodePath>.vscode/mcp.json</CodePath> in your project).</li>
-          <li>Paste the JSON below and save.</li>
+          <li>Paste the JSON below &amp; save.</li>
         </ol>
       ),
       isJson: true,
