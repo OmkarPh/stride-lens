@@ -31,17 +31,11 @@ export function AuthSheet({ onToast, onOpenCloudSync }: Props) {
   const authReason = useAuthStore(s => s.authReason);
   const user = useAuthStore(s => s.user);
   const closeAuth = useAuthStore(s => s.closeAuth);
-  const signInWithEmail = useAuthStore(s => s.signInWithEmail);
-  const signUpWithEmail = useAuthStore(s => s.signUpWithEmail);
   const startGoogleSignIn = useAuthStore(s => s.startGoogleSignIn);
   const signOut = useAuthStore(s => s.signOut);
   const athleteProfile = useActivitiesStore(s => s.athleteProfile);
   const saveAthleteProfile = useActivitiesStore(s => s.saveAthleteProfile);
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
@@ -117,26 +111,6 @@ export function AuthSheet({ onToast, onOpenCloudSync }: Props) {
       for (const h of handles) void h.remove();
     };
   }, [busy]);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      if (mode === 'signin') {
-        await signInWithEmail(email.trim(), password);
-        onToast('Signed in');
-      } else {
-        await signUpWithEmail(email.trim(), password, name.trim() || undefined);
-        onToast('Account created');
-      }
-      setPassword('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleGoogle = async () => {
     setError(null);
@@ -317,17 +291,15 @@ export function AuthSheet({ onToast, onOpenCloudSync }: Props) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <b style={{ fontSize: 16 }}>
-              {mode === 'signin' ? 'Sign in to Stride Lens' : 'Create your account'}
-            </b>
+            <b style={{ fontSize: 16 }}>Sign in to Stride Lens</b>
             <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0', lineHeight: 1.45 }}>
-              {authReason || 'Optional — sign in to sync your runs across devices and get your personal AI / MCP link.'}
+              {authReason || 'Optional — sign in with Google to sync your runs across devices and get your personal AI / MCP link.'}
             </p>
           </div>
 
           <button
             type="button"
-            className="m-btn-outline"
+            className="m-btn-primary"
             disabled={busy}
             onClick={handleGoogle}
             style={{
@@ -335,96 +307,31 @@ export function AuthSheet({ onToast, onOpenCloudSync }: Props) {
               justifyContent: 'center',
               gap: 10,
               fontWeight: 700,
-              background: 'var(--panel-2)',
             }}
           >
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden style={{ background: '#fff', borderRadius: '50%', padding: 2 }}>
               <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
               <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
               <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
               <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
             </svg>
-            <span>Continue with Google</span>
+            <span>{busy ? 'Opening Google…' : 'Continue with Google'}</span>
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: 'var(--muted)' }}>
-            <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-            <span>or with email</span>
-            <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-          </div>
-
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {mode === 'signup' && (
-              <input
-                type="text"
-                placeholder="Name (optional)"
-                value={name}
-                onChange={e => setName(e.target.value)}
-                style={inputStyle}
-                autoComplete="name"
-              />
-            )}
-            <input
-              type="email"
-              placeholder="Email address"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              required
-              style={inputStyle}
-              autoComplete="email"
-            />
-            <input
-              type="password"
-              placeholder={mode === 'signup' ? 'Password (min 6 characters)' : 'Password'}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-              minLength={6}
-              style={inputStyle}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            />
-
-            {error && (
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#ff7a7a',
-                  background: 'rgba(255, 122, 122, 0.1)',
-                  border: '1px solid rgba(255, 122, 122, 0.35)',
-                  borderRadius: 8,
-                  padding: '8px 10px',
-                }}
-              >
-                {error}
-              </div>
-            )}
-
-            <button type="submit" className="m-btn-primary" disabled={busy}>
-              {busy ? 'Please wait…' : mode === 'signin' ? 'Sign In' : 'Create Account'}
-            </button>
-          </form>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMode(m => (m === 'signin' ? 'signup' : 'signin'));
-              setError(null);
-            }}
-            style={{
-              background: 'none',
-              border: 0,
-              color: 'var(--muted)',
-              fontSize: 12,
-              padding: '4px 0',
-              cursor: 'pointer',
-            }}
-          >
-            {mode === 'signin' ? (
-              <>Don&apos;t have an account? <b style={{ color: 'var(--accent)' }}>Create one</b></>
-            ) : (
-              <>Already have an account? <b style={{ color: 'var(--accent)' }}>Sign in</b></>
-            )}
-          </button>
+          {error && (
+            <div
+              style={{
+                fontSize: 12,
+                color: '#ff7a7a',
+                background: 'rgba(255, 122, 122, 0.1)',
+                border: '1px solid rgba(255, 122, 122, 0.35)',
+                borderRadius: 8,
+                padding: '8px 10px',
+              }}
+            >
+              {error}
+            </div>
+          )}
         </div>
       )}
     </BottomSheet>

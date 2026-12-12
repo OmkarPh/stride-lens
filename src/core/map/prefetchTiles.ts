@@ -98,10 +98,8 @@ export function prefetchActivitiesInBackground(
     const pts = act.thumbnailPoints;
     if (!pts || pts.length < 2) continue;
 
-    for (const zLevel of ['close', 'balanced', 'wide'] as const) {
-      for (const u of getThumbnailTileUrls(pts, zLevel)) {
-        urls.add(u);
-      }
+    for (const u of getThumbnailTileUrls(pts)) {
+      urls.add(u);
     }
 
     const step = Math.max(1, Math.floor(pts.length / 8));

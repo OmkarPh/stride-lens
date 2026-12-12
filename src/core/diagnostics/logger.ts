@@ -144,7 +144,6 @@ export function buildDiagnosticReport(userNote = '') {
     state: {
       status: st.status,
       theme: st.theme,
-      thumbnailZoom: act.thumbnailZoom,
       activitiesCount: act.activities.length,
       settings: st.settings,
       layout: st.layout,

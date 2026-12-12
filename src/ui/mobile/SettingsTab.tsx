@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { buildDefaultZones, DEFAULT_RUNNER_AGE } from '../../core/activity/zones';
 import { isCloudSyncConfigured } from '../../core/sync/cloudSync';
 import { useActivitiesStore } from '../../state/activitiesStore';
@@ -15,6 +14,7 @@ import { DevDiagnosticsSheet } from './DevDiagnosticsSheet';
 import { HeaderAccountButton } from './HeaderAccountButton';
 import { HrZonesSheet } from './HrZonesSheet';
 import { SavedVideosSheet } from './SavedVideosSheet';
+import { shareAppInvite } from './shareApp';
 import type { MobileTab } from './TimelineTab';
 
 interface Props {
@@ -30,8 +30,6 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
   const setSettings = useStore(s => s.setSettings);
   const units = useStore(s => s.layout.units);
   const setLayout = useStore(s => s.setLayout);
-  const thumbnailZoom = useActivitiesStore(s => s.thumbnailZoom);
-  const setThumbnailZoom = useActivitiesStore(s => s.setThumbnailZoom);
   const hrZoneConfig = useActivitiesStore(s => s.hrZoneConfig);
   const setHrZoneConfig = useActivitiesStore(s => s.setHrZoneConfig);
   const activitiesCount = useActivitiesStore(s => s.activities.length);
@@ -219,30 +217,7 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
             </div>
           </div>
 
-          <div className="m-settings-item">
-            <div className="m-settings-info">
-              <b>Thumbnail Zoom</b>
-              <p>Route framing on Timeline cards</p>
-            </div>
-            <div className="m-theme-segmented">
-              {([
-                { id: 'close', label: 'Close' },
-                { id: 'balanced', label: 'Balanced' },
-                { id: 'wide', label: 'Wide' },
-              ] as const).map(opt => (
-                <button
-                  key={opt.id}
-                  className={`m-theme-btn ${thumbnailZoom === opt.id ? 'active' : ''}`}
-                  data-testid={`settings-thumb-zoom-${opt.id}`}
-                  onClick={() => { recordAction('settings:thumb_zoom', { zoom: opt.id }); setThumbnailZoom(opt.id); }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="m-settings-item">
+          <div className="m-settings-item" data-testid="settings-share-row">
             <div className="m-settings-info">
               <b>Share</b>
               <p>Invite friends on Android, iPhone, or Web</p>
@@ -250,42 +225,7 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
             <button
               className="m-pill-btn"
               data-testid="settings-share-pwa-btn"
-              onClick={async () => {
-                const shareText = [
-                  'Tryout Stride Lens - Generate Flyovers like Strava, get full Stats, and much more for without any membership',
-                  '',
-                  'Android -',
-                  'Install APK from https://drive.google.com/file/d/15Sv_PWelc9SH_ZaAamTItxLKbh_eTWoL/view?usp=sharing',
-                  '',
-                  'ios -',
-                  'Install PWA via https://omkarph.github.io/stride-lens/',
-                  '',
-                  'Tryout on web ?',
-                  'https://omkarph.github.io/stride-lens/',
-                ].join('\n');
-                const nativeBridge = (window as unknown as {
-                  StrideLensNative?: { shareText?: (title: string, text: string) => boolean };
-                }).StrideLensNative;
-                if (Capacitor.isNativePlatform() && nativeBridge?.shareText?.('Stride Lens', shareText)) {
-                  return;
-                }
-                if (navigator.share) {
-                  try {
-                    await navigator.share({ title: 'Stride Lens', text: shareText });
-                    return;
-                  } catch (err) {
-                    if ((err as Error).name === 'AbortError') return;
-                  }
-                }
-                if (navigator.clipboard) {
-                  await navigator.clipboard.writeText(shareText).then(
-                    () => onToast('Invite message copied!'),
-                    () => onToast('Unable to copy invite message'),
-                  );
-                } else {
-                  onToast('Sharing is not supported in this browser');
-                }
-              }}
+              onClick={() => void shareAppInvite(onToast)}
               style={{ gap: 5 }}
             >
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -302,7 +242,7 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
           <div className="m-settings-item">
             <div className="m-settings-info">
               <b>Reset Preferences</b>
-              <p>Restore theme, thumbnail zoom &amp; studio defaults</p>
+              <p>Restore theme &amp; studio defaults</p>
             </div>
             <button
               className="m-pill-btn"
@@ -478,7 +418,7 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
       >
         <b style={{ fontSize: 16, color: '#ff7a7a' }}>↺ Reset Preferences?</b>
         <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
-          This will restore Appearance, Thumbnail Zoom (Close), and all 3D Flyover Studio settings &amp; overlays to their defaults. Your imported runs will not be deleted.
+          This will restore Appearance and all 3D Flyover Studio settings &amp; overlays to their defaults. Your imported runs will not be deleted.
         </p>
         <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
           <button className="m-btn-outline" style={{ flex: 1 }} onClick={() => setConfirmResetOpen(false)}>
@@ -495,7 +435,6 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
             onClick={() => {
               recordAction('settings:reset_prefs');
               setTheme('system');
-              setThumbnailZoom('close');
               setHrZoneConfig(buildDefaultZones(DEFAULT_RUNNER_AGE));
               setSettings(DEFAULT_SETTINGS);
               setLayout({ ...DEFAULT_LAYOUT, profileUserOverride: undefined });

@@ -21,9 +21,7 @@
   - Signed out → opens `AuthSheet`.
   - Signed in → shows user avatar/initial; tapping opens Account sheet (profile, **Cloud Sync & MCP**, **Sign Out**).
 - **Login Dialog (`AuthSheet.tsx`):**
-  - **Continue with Google** (primary button)
-  - `or` divider
-  - **Email + Password** form with **Sign In / Create Account** toggle
+  - **Continue with Google** (primary button; opens Web OAuth via `stridelens-api` on both Web/PWA and Android Chrome Custom Tabs, returning to Android via `stridelens://auth/callback`)
 - **Cloud Sync Gate:**
   - Opening **Cloud Sync & MCP** while signed out opens `AuthSheet` and automatically proceeds to `CloudSyncPage` once authenticated.
 
@@ -31,9 +29,9 @@
 
 ## 3. Auth Methods ($0 Stack)
 
-### A. Google Sign-In ($0 Forever)
+### Google Sign-In ($0 Forever, Web OAuth Only)
 - **Scopes:** `openid`, `email`, `profile` only (non-sensitive; no Google security audit required).
-- **Flow:** OAuth redirect via `stridelens-api` (`@capacitor/browser` + `stridelens://auth/callback` on Android; standard redirect/popup on Web/PWA) — zero native Google SDKs or keystore SHA-1 issues.
+- **Flow:** OAuth redirect via `stridelens-api` (`@capacitor/browser` + `stridelens://auth/callback` on Android; standard redirect on Web/PWA) — zero native Google SDKs or keystore SHA-1 issues. Even on Android, auth opens in the web browser / Chrome Custom Tab and returns to the app.
 - **Google Cloud Console Setup:**
   - **App Homepage:** `https://omkarph.github.io/stride-lens/`
   - **Privacy Policy:** `https://omkarph.github.io/stride-lens/privacy.html` (`public/privacy.html`)
@@ -42,10 +40,6 @@
   - **Search Console Verification File:** `public/google0f69f39329cb708b.html`
   - **Redirect URI:** `https://stridelens-api.stridelens.workers.dev/api/auth/google/callback`
   - **Worker Secrets:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
-
-### B. Email + Password ($0, Zero External Services)
-- Passwords hashed in Cloudflare Workers using native Web Crypto `PBKDF2-SHA256` with per-user random salt.
-- *(Optional future phase)* **Email OTP** via Resend (3,000/mo free) or Brevo (300/day free) once a custom domain is verified.
 
 ---
 
@@ -73,8 +67,7 @@
 
 ## 5. Phased Implementation
 
-1. **Phase 1:** D1 `users` migration + PBKDF2/JWT helpers + `/api/auth/signup`, `/api/auth/login`, `/api/auth/me` + frontend `authStore.ts`.
-2. **Phase 2:** `<HeaderAccountButton />`, `<AuthSheet />`, and Cloud Sync & MCP login gate.
+1. **Phase 1:** D1 `users` migration + JWT helpers + `/api/auth/me` + frontend `authStore.ts`.
+2. **Phase 2:** `<HeaderAccountButton />`, `<AuthSheet />` (Google Sign-In), and Cloud Sync & MCP login gate.
 3. **Phase 3:** Google OAuth endpoints (`/api/auth/google/*`) + Android `stridelens://auth/callback` deep link.
-4. **Phase 4 (Optional):** Email OTP via Resend/Brevo if a custom domain is added.
-5. **Phase 5 (Future Enhancement):** Native Android Google One-Tap / Credential Manager bottom sheet — add an Android OAuth Client ID (`com.stridelens.app` + debug/release SHA-1 fingerprints) and pass the Web Client ID as `serverClientId` for a 1-tap native sign-in UX.
+4. **Future Enhancement (Optional):** Native Android Google One-Tap / Credential Manager bottom sheet — add an Android OAuth Client ID (`com.stridelens.app` + debug/release SHA-1 fingerprints) and pass the Web Client ID as `serverClientId` for a 1-tap native sign-in UX.

@@ -3,20 +3,14 @@ import type { ActivitySource } from '../../core/activity/types';
 import { useStore } from '../../state/store';
 import { distUnit, formatDistanceValue } from '../../core/util/units';
 
-export type ThumbnailZoom = 'close' | 'balanced' | 'wide';
 export type ThumbnailMapStyle = 'outdoor' | 'satellite';
 
-const THUMB_ZOOM_FILL: Record<ThumbnailZoom, number> = {
-  close: 0.84,
-  balanced: 0.60,
-  wide: 0.38,
-};
+const THUMB_FILL = 0.84;
 
 interface Props {
   points: [number, number][];
   source: ActivitySource;
   distanceMeters: number;
-  zoomLevel?: ThumbnailZoom;
   mapStyle?: ThumbnailMapStyle;
 }
 
@@ -48,7 +42,6 @@ function latToWorldY(lat: number, z: number): number {
 
 function computeThumbnailLayout(
   points: [number, number][],
-  zoomLevel: ThumbnailZoom = 'close',
   mapStyle: ThumbnailMapStyle = 'outdoor',
 ) {
   let minLon = Infinity, maxLon = -Infinity;
@@ -60,9 +53,8 @@ function computeThumbnailLayout(
     if (lat > maxLat) maxLat = lat;
   }
 
-  const fill = THUMB_ZOOM_FILL[zoomLevel] ?? 0.84;
-  const targetW = VIEW_W * fill;
-  const targetH = VIEW_H * fill;
+  const targetW = VIEW_W * THUMB_FILL;
+  const targetH = VIEW_H * THUMB_FILL;
   let zoom = 14;
   let bestDiff = Infinity;
   for (let z = 16; z >= 8; z--) {
@@ -102,7 +94,7 @@ function computeThumbnailLayout(
       const px = (tx * TILE_SIZE - originX) * scale;
       const py = (ty * TILE_SIZE - originY) * scale;
       tiles.push({
-        key: `${mapStyle}_${zoomLevel}_${zoom}_${tx}_${ty}`,
+        key: `${mapStyle}_${zoom}_${tx}_${ty}`,
         url: baseUrl
           .replace('{z}', String(zoom))
           .replace('{x}', String(wrappedX))
@@ -118,12 +110,12 @@ function computeThumbnailLayout(
   return { zoom, scale, originX, originY, tiles };
 }
 
-export function getThumbnailTileUrls(points: [number, number][], zoomLevel: ThumbnailZoom = 'close'): string[] {
+export function getThumbnailTileUrls(points: [number, number][]): string[] {
   if (points.length < 2) return [];
-  return computeThumbnailLayout(points, zoomLevel).tiles.map(t => t.url);
+  return computeThumbnailLayout(points).tiles.map(t => t.url);
 }
 
-export function RouteThumbnail({ points, source, distanceMeters, zoomLevel = 'close', mapStyle = 'outdoor' }: Props) {
+export function RouteThumbnail({ points, source, distanceMeters, mapStyle = 'outdoor' }: Props) {
   const units = useStore(s => s.layout.units);
   const uid = useId().replace(/:/g, '');
   const checkerId = `checker-${uid}`;
@@ -138,7 +130,7 @@ export function RouteThumbnail({ points, source, distanceMeters, zoomLevel = 'cl
     );
   }
 
-  const { zoom, scale, originX, originY, tiles } = computeThumbnailLayout(points, zoomLevel, mapStyle);
+  const { zoom, scale, originX, originY, tiles } = computeThumbnailLayout(points, mapStyle);
 
   const mapped = points.map(([lon, lat]) => [
     (lonToWorldX(lon, zoom) - originX) * scale,

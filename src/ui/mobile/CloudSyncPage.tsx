@@ -18,17 +18,21 @@ interface Props {
 }
 
 type AiToolId =
-  | 'claude_desktop'
   | 'claude_web'
-  | 'chatgpt'
+  | 'claude_mobile'
+  | 'claude_desktop'
+  | 'chatgpt_web'
+  | 'chatgpt_mobile'
   | 'cursor'
   | 'antigravity'
   | 'vscode';
 
 const AI_TOOL_OPTIONS: Array<{ id: AiToolId; label: string }> = [
+  { id: 'claude_web', label: 'Claude.ai (Web)' },
+  { id: 'claude_mobile', label: 'Claude (Mobile)' },
   { id: 'claude_desktop', label: 'Claude Desktop' },
-  { id: 'claude_web', label: 'Claude.ai / Claude Mobile' },
-  { id: 'chatgpt', label: 'ChatGPT (Developer Mode)' },
+  { id: 'chatgpt_web', label: 'ChatGPT (Web)' },
+  { id: 'chatgpt_mobile', label: 'ChatGPT (Mobile)' },
   { id: 'cursor', label: 'Cursor' },
   { id: 'antigravity', label: 'Antigravity / Windsurf' },
   { id: 'vscode', label: 'VS Code (Copilot MCP)' },
@@ -124,6 +128,36 @@ const copyBtnStyle: React.CSSProperties = {
   fontSize: 12,
 };
 
+function formatSyncedTime(tsMs: number): string {
+  const diffMs = Date.now() - tsMs;
+  if (diffMs >= 0 && diffMs < 60_000) return 'Synced just now';
+
+  const d = new Date(tsMs);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dayDiff = Math.round((startOfToday - startOfTarget) / 86_400_000);
+  const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  if (dayDiff === 0) return `Synced today, ${timeStr}`;
+  if (dayDiff === 1) return `Synced yesterday, ${timeStr}`;
+  return `Synced ${d.toLocaleString()}`;
+}
+
+const SELECTED_TOOL_STORAGE_KEY = 'stridelens:selectedAiTool';
+
+function loadSelectedTool(): AiToolId {
+  try {
+    const saved = localStorage.getItem(SELECTED_TOOL_STORAGE_KEY);
+    if (saved && AI_TOOL_OPTIONS.some(opt => opt.id === saved)) {
+      return saved as AiToolId;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'claude_web';
+}
+
 export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props) {
   useBackHandler(true, onBack);
 
@@ -141,7 +175,15 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
   const [lastSyncedAt, setLastSyncedAt] = useState(initial.lastSyncedAt);
   const [lastSyncedCount, setLastSyncedCount] = useState(initial.lastSyncedCount);
   const [showRestore, setShowRestore] = useState(false);
-  const [selectedTool, setSelectedTool] = useState<AiToolId>('claude_desktop');
+  const [selectedTool, setSelectedTool] = useState<AiToolId>(loadSelectedTool);
+  const selectTool = (id: AiToolId) => {
+    setSelectedTool(id);
+    try {
+      localStorage.setItem(SELECTED_TOOL_STORAGE_KEY, id);
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const [busy, setBusy] = useState<'sync' | 'init' | null>(null);
 
   const mcpUrl = deriveMcpUrl(syncUrl);
@@ -160,7 +202,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
         setSyncKey(cfg.syncKey);
         setMcpToken(cfg.mcpToken || '');
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         if (!cancelled) setBusy(null);
       });
@@ -228,18 +270,59 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
   };
 
   const tokenDisplay = mcpToken.trim() || '<YOUR_MCP_TOKEN>';
+  const chatGptWebSteps: ReactNode[] = [
+    <li key="cg1">Log in to <b>chatgpt.com</b>.</li>,
+    <li key="cg2">
+      Open{' '}
+      <a
+        href="https://chatgpt.com/plugins"
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'underline' }}
+      >
+        chatgpt.com/plugins
+      </a>{' '}
+      &gt; <b>Add</b> dropdown &gt; <b>Add custom MCP server</b>.
+    </li>,
+    <li key="cg3">Enter <b>Name</b> (<CodePath>StrideLens</CodePath>) and <b>Connection / Server URL</b> below (your token is already in it).</li>,
+    <li key="cg4">Select <b>No authentication</b> and click <b>Create as a plugin</b>.</li>,
+  ];
   const toolDetails: Record<
     AiToolId,
     { title: string; hint: ReactNode; configText: string; isJson: boolean }
   > = {
+    claude_web: {
+      title: 'Claude.ai (Web)',
+      hint: (
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <li>Open Claude &gt; <b>Sidebar &gt; Plugins &gt; Add</b> dropdown &gt; <b>Add custom connector</b>.</li>
+          <li>Paste the <b>Server URL</b> below (<b>Name</b>, <b>API key</b>, and <b>Send as: Authorization: Bearer</b> auto-fill).</li>
+          <li>Paste the <b>API Key</b> below and save.</li>
+        </ol>
+      ),
+      isJson: false,
+      configText: `Server URL: ${mcpUrl}\nSign-in method: API key\nSend as: Authorization: Bearer\nAPI key: ${tokenDisplay}`,
+    },
     claude_desktop: {
       title: 'Claude Desktop',
       hint: (
-        <>
-          Paste into <CodePath>claude_desktop_config.json</CodePath> (Mac:{' '}
-          <CodePath>~/Library/Application Support/Claude/claude_desktop_config.json</CodePath> · Windows:{' '}
-          <CodePath>%APPDATA%\Claude\claude_desktop_config.json</CodePath>).
-        </>
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <li>
+            Open Claude Desktop &gt; <b>Settings &gt; Developer &gt; Edit Config</b> (opens <CodePath>claude_desktop_config.json</CodePath>):
+            <ul style={{ margin: '4px 0 0', paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <li>
+                <b>Mac:</b> <CodePath>~/Library/Application Support/Claude/claude_desktop_config.json</CodePath>
+              </li>
+              <li>
+                <b>Windows:</b> <CodePath>%APPDATA%\Claude\claude_desktop_config.json</CodePath>
+              </li>
+            </ul>
+          </li>
+          <li>
+            If the file is empty, paste the whole JSON below. If it has other settings without <CodePath>&quot;mcpServers&quot;</CodePath>, add the <CodePath>&quot;mcpServers&quot;: &#123; ... &#125;</CodePath> block inside the outer <CodePath>&#123; &#125;</CodePath>. If <CodePath>&quot;mcpServers&quot;</CodePath> is already there, only add the <CodePath>&quot;stridelens&quot;</CodePath> entry inside it.
+          </li>
+          <li>Save and restart Claude Desktop.</li>
+        </ol>
       ),
       isJson: true,
       configText: JSON.stringify(
@@ -261,24 +344,65 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
         2
       ),
     },
-    claude_web: {
-      title: 'Claude.ai / Claude Mobile',
-      hint: 'Open Customize → Connectors (or Settings → Connectors) → + → Add custom connector, then enter the URL and Bearer token under Advanced Settings.',
+    claude_mobile: {
+      title: 'Claude (Mobile)',
+      hint: (
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <li>Open Claude &gt; <b>Sidebar &gt; Settings</b> (or Profile icon) &gt; <b>Connectors &gt; + / Add &gt; Add custom connector</b>.</li>
+          <li>Enter <b>Name</b> (<CodePath>StrideLens</CodePath>) and <b>Server URL</b> below.</li>
+          <li>
+            Under <b>Authentication</b>, select <b>No sign-in</b>{' '}
+            <span style={{ color: 'var(--muted)' }}>(a warning about sign-in / API keys appears—that&apos;s expected, continue below)</span>.
+          </li>
+          <li>Under <b>Request headers</b>, paste the <b>Header Name</b> and <b>Header Value</b> below and tap <b>Add</b>.</li>
+        </ol>
+      ),
       isJson: false,
-      configText: `Name: StrideLens\nRemote MCP URL: ${mcpUrl}\nAuthentication: Bearer Token\nToken: ${tokenDisplay}`,
+      configText: `Name: StrideLens\nServer URL: ${mcpUrl}\nAuthentication: No sign-in\nHeader Name: Authorization\nHeader Value: Bearer ${tokenDisplay}`,
     },
-    chatgpt: {
-      title: 'ChatGPT (Developer Mode)',
-      hint: 'Open Settings → Apps & Connectors → Advanced Settings → enable Developer Mode → Add custom MCP server. Paste the URL below and select No authentication (your token is in the URL).',
+    chatgpt_web: {
+      title: 'ChatGPT (Web)',
+      hint: (
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {chatGptWebSteps}
+        </ol>
+      ),
       isJson: false,
-      configText: `Name: StrideLens\nMCP Server URL: ${mcpUrl}?token=${tokenDisplay}\nAuthentication: No authentication`,
+      configText: `Name: StrideLens\nServer URL: ${mcpUrl}?token=${tokenDisplay}\nAuthentication: No authentication`,
+    },
+    chatgpt_mobile: {
+      title: 'ChatGPT (Mobile)',
+      hint: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div>
+            The ChatGPT mobile app cannot add custom MCP servers directly, add it once on <b>chatgpt.com</b> (same account) and it syncs to your phone:
+          </div>
+          <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {chatGptWebSteps}
+            <li>Open the <b>ChatGPT mobile app</b> and start a new chat—your <b>StrideLens</b> plugin will appear automatically.</li>
+          </ol>
+        </div>
+      ),
+      isJson: false,
+      configText: `Name: StrideLens\nServer URL: ${mcpUrl}?token=${tokenDisplay}\nAuthentication: No authentication`,
     },
     cursor: {
       title: 'Cursor',
       hint: (
-        <>
-          Paste into <CodePath>~/.cursor/mcp.json</CodePath> or <CodePath>.cursor/mcp.json</CodePath> in your workspace.
-        </>
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <li>
+            Open <b>Cursor Settings &gt; Tools &amp; MCP &gt; Add Custom MCP</b>, or edit your config file:
+            <ul style={{ margin: '4px 0 0', paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <li>
+                <b>Mac / Linux:</b> <CodePath>~/.cursor/mcp.json</CodePath>
+              </li>
+              <li>
+                <b>Windows:</b> <CodePath>%USERPROFILE%\.cursor\mcp.json</CodePath>
+              </li>
+            </ul>
+          </li>
+          <li>Paste the JSON below and save.</li>
+        </ol>
       ),
       isJson: true,
       configText: JSON.stringify(
@@ -299,10 +423,26 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
     antigravity: {
       title: 'Antigravity / Windsurf',
       hint: (
-        <>
-          Paste into <CodePath>~/.gemini/antigravity/mcp_config.json</CodePath> or{' '}
-          <CodePath>~/.codeium/windsurf/mcp_config.json</CodePath>.
-        </>
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <li>
+            Open MCP settings &gt; <b>View raw config</b>, or edit your config file:
+            <ul style={{ margin: '4px 0 0', paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <li>
+                <b>Antigravity (Mac / Linux):</b> <CodePath>~/.gemini/antigravity/mcp_config.json</CodePath>
+              </li>
+              <li>
+                <b>Antigravity (Windows):</b> <CodePath>%USERPROFILE%\.gemini\antigravity\mcp_config.json</CodePath>
+              </li>
+              <li>
+                <b>Windsurf (Mac / Linux):</b> <CodePath>~/.codeium/windsurf/mcp_config.json</CodePath>
+              </li>
+              <li>
+                <b>Windsurf (Windows):</b> <CodePath>%USERPROFILE%\.codeium\windsurf\mcp_config.json</CodePath>
+              </li>
+            </ul>
+          </li>
+          <li>Paste the JSON below and save.</li>
+        </ol>
       ),
       isJson: true,
       configText: JSON.stringify(
@@ -323,9 +463,11 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
     vscode: {
       title: 'VS Code (Copilot MCP)',
       hint: (
-        <>
-          Paste into <CodePath>.vscode/mcp.json</CodePath> or run <CodePath>MCP: Open User Configuration</CodePath>.
-        </>
+        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <li>Press <CodePath>Cmd+Shift+P</CodePath> (Mac) or <CodePath>Ctrl+Shift+P</CodePath> (Windows).</li>
+          <li>Run <CodePath>MCP: Open User Configuration</CodePath> (or open <CodePath>.vscode/mcp.json</CodePath> in your project).</li>
+          <li>Paste the JSON below and save.</li>
+        </ol>
       ),
       isJson: true,
       configText: JSON.stringify(
@@ -377,7 +519,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
               </div>
               <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {lastSyncedAt
-                  ? `Synced ${new Date(lastSyncedAt).toLocaleString()}${typeof lastSyncedCount === 'number' ? ` · ${lastSyncedCount} in cloud` : ''}`
+                  ? `${formatSyncedTime(lastSyncedAt)}${typeof lastSyncedCount === 'number' ? ` · ${lastSyncedCount} in cloud` : ''}`
                   : 'Back up runs for AI & other devices'}
               </div>
             </div>
@@ -404,7 +546,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setSelectedTool(opt.id)}
+                  onClick={() => selectTool(opt.id)}
                   style={{
                     padding: '7px 12px',
                     borderRadius: 999,
@@ -423,9 +565,9 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
             })}
           </div>
 
-          <p className="m-connect-desc" style={{ margin: '0 0 12px', lineHeight: 1.45 }}>
+          <div className="m-connect-desc" style={{ margin: '0 0 12px', lineHeight: 1.45 }}>
             {activeTool.hint}
-          </p>
+          </div>
 
           {activeTool.isJson ? (
             <pre
@@ -444,45 +586,89 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
             >
               {activeTool.configText}
             </pre>
-          ) : selectedTool === 'chatgpt' ? (
+          ) : selectedTool === 'chatgpt_web' || selectedTool === 'chatgpt_mobile' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div>
-                <label style={fieldLabelStyle}>ChatGPT MCP URL (includes your token)</label>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <div style={readonlyFieldStyle}>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {mcpToken ? `${mcpUrl}?token=${tokenDisplay}` : mcpUrl}
-                    </span>
+              {[
+                { label: 'Name', display: 'StrideLens', copyValue: 'StrideLens', toastLabel: 'Connector name', disabled: false },
+                {
+                  label: 'Server URL (includes your token)',
+                  display: mcpToken ? `${mcpUrl}?token=${tokenDisplay}` : mcpUrl,
+                  copyValue: `${mcpUrl}?token=${tokenDisplay}`,
+                  toastLabel: 'ChatGPT Server URL',
+                  disabled: !mcpToken.trim(),
+                },
+              ].map(row => (
+                <div key={row.label}>
+                  <label style={fieldLabelStyle}>{row.label}</label>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={readonlyFieldStyle}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.display}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="m-pill-btn"
+                      style={{ ...copyBtnStyle, gap: 5 }}
+                      disabled={row.disabled}
+                      onClick={() => copyText(row.copyValue, row.toastLabel)}
+                    >
+                      <CopyIcon size={13} />
+                      <span>Copy</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="m-pill-btn"
-                    style={{ ...copyBtnStyle, gap: 5 }}
-                    disabled={!mcpToken.trim()}
-                    onClick={() => copyText(`${mcpUrl}?token=${tokenDisplay}`, 'ChatGPT MCP URL')}
-                  >
-                    <CopyIcon size={13} />
-                    <span>Copy</span>
-                  </button>
                 </div>
-              </div>
+              ))}
+            </div>
+          ) : selectedTool === 'claude_mobile' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {[
+                { label: 'Name', display: 'StrideLens', copyValue: 'StrideLens', toastLabel: 'Connector name', disabled: false },
+                { label: 'Server URL', display: mcpUrl, copyValue: mcpUrl, toastLabel: 'Server URL', disabled: false },
+                { label: 'Header Name', display: 'Authorization', copyValue: 'Authorization', toastLabel: 'Header name', disabled: false },
+                {
+                  label: 'Header Value',
+                  display: mcpToken ? `Bearer ${'•'.repeat(16)}` : busy === 'init' ? 'Generating…' : 'Tap Sync Now to generate',
+                  copyValue: `Bearer ${mcpToken.trim()}`,
+                  toastLabel: 'Header value',
+                  disabled: !mcpToken.trim(),
+                  muted: !mcpToken,
+                },
+              ].map(row => (
+                <div key={row.label}>
+                  <label style={fieldLabelStyle}>{row.label}</label>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ ...readonlyFieldStyle, color: row.muted ? 'var(--muted)' : 'var(--text)' }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.display}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="m-pill-btn"
+                      style={{ ...copyBtnStyle, gap: 5 }}
+                      disabled={row.disabled}
+                      onClick={() => copyText(row.copyValue, row.toastLabel)}
+                    >
+                      <CopyIcon size={13} />
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div>
-                <label style={fieldLabelStyle}>Remote MCP URL</label>
+                <label style={fieldLabelStyle}>Server URL</label>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <div style={readonlyFieldStyle}>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{mcpUrl}</span>
                   </div>
-                  <button type="button" className="m-pill-btn" style={{ ...copyBtnStyle, gap: 5 }} onClick={() => copyText(mcpUrl, 'MCP URL')}>
+                  <button type="button" className="m-pill-btn" style={{ ...copyBtnStyle, gap: 5 }} onClick={() => copyText(mcpUrl, 'Server URL')}>
                     <CopyIcon size={13} />
                     <span>Copy</span>
                   </button>
                 </div>
               </div>
               <div>
-                <label style={fieldLabelStyle}>Bearer Token</label>
+                <label style={fieldLabelStyle}>API Key (Authorization: Bearer)</label>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <div style={{ ...readonlyFieldStyle, color: mcpToken ? 'var(--text)' : 'var(--muted)' }}>
                     {mcpToken
@@ -496,7 +682,7 @@ export function CloudSyncPage({ backLabel = 'Settings', onBack, onToast }: Props
                     className="m-pill-btn"
                     style={{ ...copyBtnStyle, gap: 5 }}
                     disabled={!mcpToken.trim()}
-                    onClick={() => copyText(mcpToken.trim(), 'MCP token')}
+                    onClick={() => copyText(mcpToken.trim(), 'API Key')}
                   >
                     <CopyIcon size={13} />
                     <span>Copy</span>

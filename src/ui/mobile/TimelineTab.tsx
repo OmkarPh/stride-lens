@@ -80,7 +80,6 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const activities = useActivitiesStore(s => s.activities);
   const units = useStore(s => s.layout.units);
   const providers = useActivitiesStore(s => s.providers);
-  const thumbnailZoom = useActivitiesStore(s => s.thumbnailZoom);
   const hrZoneConfig = useActivitiesStore(s => s.hrZoneConfig);
   const renameActivity = useActivitiesStore(s => s.renameActivity);
   const removeActivity = useActivitiesStore(s => s.removeActivity);
@@ -579,7 +578,6 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                     points={act.thumbnailPoints}
                     source={act.source}
                     distanceMeters={act.distanceMeters}
-                    zoomLevel={thumbnailZoom}
                   />
                   <div className="m-run-body">
                     <div className="m-run-top">

@@ -46,7 +46,6 @@ import {
   pushToCloud,
   type CloudSyncPushResult,
 } from '../core/sync/cloudSync';
-import type { ThumbnailZoom } from '../ui/mobile/RouteThumbnail';
 import type {
   ParsedActivityCandidate,
   ProviderConnection,
@@ -56,7 +55,6 @@ import type {
 
 const ACTIVITIES_KEY = 'stridelens:activities';
 const PROVIDERS_KEY = 'stridelens:providers';
-const THUMB_ZOOM_KEY = 'stridelens:thumbZoom';
 const HR_ZONES_KEY = 'stridelens:hrZones';
 const ATHLETE_PROFILE_KEY = 'stridelens:athleteProfile';
 const STREAMS_PREFIX = 'stridelens:streams:';
@@ -103,7 +101,6 @@ interface ActivitiesState {
   activities: StoredActivity[];
   providers: Record<ProviderId, ProviderConnection>;
   activeActivityId: string | null;
-  thumbnailZoom: ThumbnailZoom;
   hrZoneConfig: HrZoneConfig;
   athleteProfile: AthleteProfile | null;
   statsTimeframe: StatsTimeframe;
@@ -127,7 +124,6 @@ interface ActivitiesState {
   removeActivity: (id: string) => Promise<void>;
   clearAllActivities: () => Promise<void>;
   setActiveActivityId: (id: string | null) => void;
-  setThumbnailZoom: (z: ThumbnailZoom) => void;
   setHrZoneConfig: (cfg: HrZoneConfig) => void;
   mergeProviderProfile: (incoming: Partial<AthleteProfile> | null | undefined) => void;
   saveAthleteProfile: (profile: AthleteProfile | null) => void;
@@ -175,7 +171,6 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   activities: [],
   providers: DEFAULT_PROVIDERS,
   activeActivityId: null,
-  thumbnailZoom: 'close',
   hrZoneConfig: buildDefaultZones(DEFAULT_RUNNER_AGE),
   athleteProfile: null,
   statsTimeframe: '7d',
@@ -189,16 +184,13 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
 
   restoreActivities: async () => {
     try {
-      const [savedActs, savedProviders, savedZoom, savedZones, savedProfile] = await Promise.all([
+      const [savedActs, savedProviders, savedZones, savedProfile] = await Promise.all([
         idbGet<StoredActivity[]>(ACTIVITIES_KEY),
         idbGet<Record<ProviderId, ProviderConnection>>(PROVIDERS_KEY),
-        idbGet<ThumbnailZoom>(THUMB_ZOOM_KEY),
         idbGet<HrZoneConfig>(HR_ZONES_KEY),
         idbGet<AthleteProfile>(ATHLETE_PROFILE_KEY),
       ]);
       const restored = Array.isArray(savedActs) ? sortNewestFirst(savedActs) : [];
-      const thumbnailZoom: ThumbnailZoom =
-        savedZoom === 'close' || savedZoom === 'balanced' || savedZoom === 'wide' ? savedZoom : 'close';
       const hrZoneConfig =
         savedZones && Array.isArray(savedZones.zones) && savedZones.zones.length === 5
           ? savedZones
@@ -222,7 +214,6 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
         hydrated: true,
         activities: restored,
         providers,
-        thumbnailZoom,
         hrZoneConfig,
         athleteProfile,
         garminKeyAlert,
@@ -523,11 +514,6 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   },
 
   setActiveActivityId: (id) => set({ activeActivityId: id }),
-
-  setThumbnailZoom: (z) => {
-    set({ thumbnailZoom: z });
-    idbSet(THUMB_ZOOM_KEY, z).catch(() => {});
-  },
 
   setHrZoneConfig: (cfg) => {
     set({ hrZoneConfig: cfg });
