@@ -31,6 +31,7 @@ export function Stage() {
   const layout = useStore(s => s.layout);
   const setLayout = useStore(s => s.setLayout);
   const style = useStore(s => s.settings.style);
+  const introStyle = useStore(s => s.settings.introStyle);
   const settings = useStore(s => s.settings);
   const playing = useStore(s => s.playing);
   const exporting = useStore(s => s.exporting);
@@ -94,6 +95,21 @@ export function Stage() {
   }, [exaggeration, mapReady]);
   useEffect(() => { if (!exporting) mapRef.current?.setPixelRatio(pixelRatio); }, [pixelRatio, mapReady, exporting]);
   useEffect(() => { mapRef.current?.resize(); }, [out.w, out.h, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.setProjection({ type: introStyle === 'globe' ? 'globe' : 'mercator' });
+    if (introStyle === 'globe') {
+      map.setSky({
+        'sky-color': '#0b1020',
+        'horizon-color': '#1e3a5f',
+        'fog-color': '#1a2744',
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 4, 1, 7, 0],
+      });
+    }
+    lastDrawnRef.current = -1;
+  }, [introStyle, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -88,6 +88,10 @@ export function Sidebar() {
           <Segmented value={settings.cameraMode} onChange={v => setSettings({ cameraMode: v })}
             options={[{ value: 'cinematic', label: 'Cinematic' }, { value: 'chase', label: 'Chase' }]} />
         </Field>
+        <Field label="Intro">
+          <Segmented value={settings.introStyle} onChange={v => setSettings({ introStyle: v })}
+            options={[{ value: 'area', label: 'Area' }, { value: 'globe', label: 'Globe' }]} />
+        </Field>
         <Field label="Map">
           <Segmented value={settings.style} onChange={v => setSettings({ style: v })}
             options={[{ value: 'satellite', label: 'Satellite' }, { value: 'vector', label: 'Outdoor' }]} />

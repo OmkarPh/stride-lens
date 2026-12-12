@@ -12,6 +12,7 @@ export interface PlanSettings {
   fps: number;
   mode: 'distance' | 'time';
   cameraMode?: 'cinematic' | 'chase'; // 'cinematic' (default, wider scenic glide) or 'chase' (tight 3rd-person)
+  introStyle?: 'area' | 'globe'; // 'area' (top-down run area) or 'globe' (zoom in from 3D Earth)
   pitch: number;              // MapLibre pitch in degrees (0 = top-down), 45–75
   distanceScale: number;      // user multiplier on camera distance
   aspect: number;             // output width / height
@@ -19,6 +20,7 @@ export interface PlanSettings {
 }
 
 export const INTRO_S = 2;
+export const INTRO_GLOBE_S = 4.0;
 export const OUTRO_S = 3;
 const VFOV = 36.87 * Math.PI / 180;      // MapLibre default field of view
 const CLEARANCE = 150;                   // metres above ground for the camera
@@ -204,7 +206,8 @@ function sampleIndices(track: Track, s: PlanSettings, mainFrames: number): Float
 export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground | null): Timeline {
   const fps = s.fps;
   const totalFrames = Math.round(s.durationS * fps);
-  const introFrames = Math.round(INTRO_S * fps);
+  const isGlobe = s.introStyle === 'globe';
+  const introFrames = Math.round((isGlobe ? INTRO_GLOBE_S : INTRO_S) * fps);
   const outroFrames = Math.round(OUTRO_S * fps);
   const mainFrames = Math.max(2, totalFrames - introFrames - outroFrames);
   const n = track.dist.length;
@@ -427,8 +430,9 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
   const h0 = hS[0], hEnd = hS[mainFrames - 1];
 
   // Strava-style sky top-down view: starts vertically straight from the sky (pitch ~0°)
-  // zoomed out showing the entire area required for the run.
-  const skyAlt = Math.max(D * 3.5, (1.25 * ext) / (2 * Math.tan(VFOV / 2) * Math.min(1, s.aspect))) + overviewTargetAlt;
+  // zoomed out showing the entire area required for the run (or from space when globe intro is enabled).
+  const areaSkyAlt = Math.max(D * 3.5, (1.25 * ext) / (2 * Math.tan(VFOV / 2) * Math.min(1, s.aspect))) + overviewTargetAlt;
+  const skyAlt = isGlobe ? Math.max(areaSkyAlt, 14_000_000) : areaSkyAlt;
   const skyTopDown: Cam = {
     x: cx0 - Math.sin(h0) * 0.1,
     y: cy0 - Math.cos(h0) * 0.1,
@@ -464,12 +468,54 @@ export function buildTimeline(track: Track, s: PlanSettings, groundRaw: Ground |
     });
   };
 
+  // Globe intro starts 40° west of the run (slight eastward Earth rotation before zooming in)
+  // and keeps the globe strictly north-up / south-bottom (bearing 0°) before rotating into h0.
+  const [globeStartX] = isGlobe ? proj.toXY(cLon - 40, cLat) : [cx0];
+  const chase0 = chase(0);
+  const dxChase0 = chase0.x - chase0.tx;
+  const dyChase0 = chase0.y - chase0.ty;
+  const rChase0 = Math.hypot(dxChase0, dyChase0);
+  const hChase0 = rChase0 > 1e-6 ? Math.atan2(-dxChase0, -dyChase0) : h0;
+  const deltaH0 = shortestAngleDelta(0, hChase0);
+
   for (let k = 0; k < introFrames; k++) {
     const raw = introFrames > 1 ? k / (introFrames - 1) : 1;
-    const t = easeInOutCubic(raw);
-    // Keep the green start point hidden on the initial top-down view; smoothly reveal it once zoomed in.
-    const startOpacity = raw <= 0.65 ? 0 : easeInOutCubic((raw - 0.65) / 0.35);
-    pushFrame(0, lerpCam(skyTopDown, chase(0), t), true, startOpacity);
+    if (isGlobe) {
+      // Phase 1 (0..0.35): rotate the north-up globe onto the run without zooming.
+      // Phase 2 (0.35..1): zoom down from space while rotating into the chase orientation.
+      const ROTATE_SPLIT = 0.35;
+      const rotT = easeInOutCubic(Math.min(1, raw / ROTATE_SPLIT));
+      const zoomRaw = raw <= ROTATE_SPLIT ? 0 : (raw - ROTATE_SPLIT) / (1 - ROTATE_SPLIT);
+      const zoomT = easeInOutCubic(zoomRaw);
+
+      const tx = raw <= ROTATE_SPLIT
+        ? globeStartX + (cx0 - globeStartX) * rotT
+        : cx0 + (chase0.tx - cx0) * zoomT;
+      const ty = raw <= ROTATE_SPLIT
+        ? cy0
+        : cy0 + (chase0.ty - cy0) * zoomT;
+      const tAlt = overviewTargetAlt + (chase0.tAlt - overviewTargetAlt) * zoomT;
+      const altK = skyAlt > 0 && chase0.alt > 0
+        ? Math.exp(Math.log(skyAlt) * (1 - zoomT) + Math.log(chase0.alt) * zoomT)
+        : skyAlt + (chase0.alt - skyAlt) * zoomT;
+      const hK = deltaH0 * easeInOutCubic(Math.pow(zoomRaw, 1.5));
+      const globeTiltR = altK * Math.tan((10 * Math.PI) / 180) * (1 - zoomT);
+      const rK = Math.max(0.1, globeTiltR + rChase0 * zoomT);
+      const startOpacity = raw <= 0.72 ? 0 : easeInOutCubic((raw - 0.72) / 0.28);
+      pushFrame(0, {
+        x: tx - Math.sin(hK) * rK,
+        y: ty - Math.cos(hK) * rK,
+        alt: altK,
+        tx,
+        ty,
+        tAlt,
+      }, true, startOpacity);
+    } else {
+      const t = easeInOutCubic(raw);
+      // Keep the green start point hidden on the initial top-down view; smoothly reveal it once zoomed in.
+      const startOpacity = raw <= 0.65 ? 0 : easeInOutCubic((raw - 0.65) / 0.35);
+      pushFrame(0, lerpCam(skyTopDown, chase0, t), true, startOpacity);
+    }
   }
   // Pace/speed cards update twice a second (like a watch) instead of every frame: the held value is
   // sampled from the smoothed series, so it stays a pure function of the frame index.

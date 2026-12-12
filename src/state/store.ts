@@ -15,6 +15,7 @@ export const Settings = z.object({
   durationS: z.number().min(10).max(90).default(29),
   mode: z.enum(['distance', 'time']),
   cameraMode: z.enum(['cinematic', 'chase']).default('cinematic'),
+  introStyle: z.enum(['area', 'globe']).default('globe'),
   pitch: z.number().min(35).max(75).default(50),
   distanceScale: z.number().min(0.5).max(2).default(1.1),
   distanceCinematic: z.number().min(0.5).max(2).default(1.1),
@@ -28,7 +29,7 @@ export const Settings = z.object({
 export type Settings = z.infer<typeof Settings>;
 
 export const DEFAULT_SETTINGS: Settings = {
-  durationS: 29, mode: 'distance', cameraMode: 'cinematic',
+  durationS: 29, mode: 'distance', cameraMode: 'cinematic', introStyle: 'globe',
   pitch: 50, distanceScale: 1.1,
   distanceCinematic: 1.1, distanceChase: 1.1,
   pitchCinematic: 50, pitchChase: 62,
@@ -179,6 +180,7 @@ export const useStore = create<State>((set, get) => ({
     const seq = ++planSeq;
     const ps: PlanSettings = {
       durationS: settings.durationS, fps: FPS, mode: settings.mode, cameraMode: settings.cameraMode,
+      introStyle: settings.introStyle,
       pitch: effectivePitch(settings), distanceScale: effectiveDistance(settings), aspect: aspectRatio(layout.aspect),
       exaggeration: effectiveExaggeration(settings, track),
     };
