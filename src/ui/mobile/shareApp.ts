@@ -1,15 +1,15 @@
 import { Capacitor } from '@capacitor/core';
 
 export const APP_INVITE_TEXT = [
-  'Tryout Stride Lens - Generate Flyovers like Strava, get full Stats, and much more for without any membership',
+  'Try out StrideLens - MCP for AI agents, 3D run flyovers & stats analysis for your runs - no membership needed!',
   '',
   'Android -',
   'Install APK from https://drive.google.com/file/d/15Sv_PWelc9SH_ZaAamTItxLKbh_eTWoL/view?usp=sharing',
   '',
-  'ios -',
-  'Install PWA via https://omkarph.github.io/stride-lens/',
+  'iOS -',
+  'Open https://omkarph.github.io/stride-lens/ in Safari or Chrome -> Share icon -> Add to Home Screen',
   '',
-  'Tryout on web ?',
+  'Try out on web:',
   'https://omkarph.github.io/stride-lens/',
 ].join('\n');
 

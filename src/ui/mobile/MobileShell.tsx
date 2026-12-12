@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import type { StoredActivity } from '../../core/activity/types';
 import { exchangeStravaCode } from '../../core/sync/strava';
 import { isSamsungSdkSupportedPlatform } from '../../core/sync/samsungSdk';
+import { isCloudSyncConfigured, loadCloudSyncConfig } from '../../core/sync/cloudSync';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useAuthStore } from '../../state/authStore';
 import { useVideoLibraryStore } from '../../state/videoLibraryStore';
@@ -85,7 +86,11 @@ export function MobileShell() {
   const garminKeyAlert = useActivitiesStore(s => s.garminKeyAlert);
   const garminDaysLeft = useActivitiesStore(s => s.garminDaysLeft);
   const dismissGarminKeyAlert = useActivitiesStore(s => s.dismissGarminKeyAlert);
+  const syncToCloudNow = useActivitiesStore(s => s.syncToCloudNow);
+  const pullFromCloudNow = useActivitiesStore(s => s.pullFromCloudNow);
+  const sessionToken = useAuthStore(s => s.sessionToken);
   const autoSyncedRef = useRef(false);
+  const prevSessionTokenRef = useRef<string | null>(sessionToken);
 
   useEffect(() => {
     restoreActivities();
@@ -200,14 +205,31 @@ export function MobileShell() {
         if (added > 0) showToast(`Synced ${added} new Samsung Health ${added === 1 ? 'run' : 'runs'}`);
       }).catch(() => {});
     }
-  }, [stravaConnected, stravaLastSyncAt, syncStrava, garminConnected, garminLastSyncAt, syncGarmin, samsungConnected, samsungLastSyncAt, syncSamsungSdk, showToast]);
+    if (isCloudSyncConfigured()) {
+      const lastCloudSync = loadCloudSyncConfig().lastSyncedAt ?? 0;
+      if (now - lastCloudSync > minAgeMs) {
+        void pullFromCloudNow()
+          .then(() => syncToCloudNow())
+          .catch(() => {});
+      }
+    }
+  }, [stravaConnected, stravaLastSyncAt, syncStrava, garminConnected, garminLastSyncAt, syncGarmin, samsungConnected, samsungLastSyncAt, syncSamsungSdk, pullFromCloudNow, syncToCloudNow, showToast]);
 
   useEffect(() => {
     if (!hydrated || autoSyncedRef.current) return;
-    if (!stravaConnected && !garminConnected && !(samsungConnected && isSamsungSdkSupportedPlatform())) return;
+    if (!stravaConnected && !garminConnected && !(samsungConnected && isSamsungSdkSupportedPlatform()) && !isCloudSyncConfigured()) return;
     autoSyncedRef.current = true;
     runAutoSync(5 * 60 * 1000);
-  }, [hydrated, stravaConnected, garminConnected, samsungConnected, runAutoSync]);
+  }, [hydrated, stravaConnected, garminConnected, samsungConnected, sessionToken, runAutoSync]);
+
+  useEffect(() => {
+    const prev = prevSessionTokenRef.current;
+    prevSessionTokenRef.current = sessionToken;
+    if (!hydrated || !sessionToken || sessionToken === prev) return;
+    void pullFromCloudNow()
+      .then(() => syncToCloudNow())
+      .catch(() => {});
+  }, [hydrated, sessionToken, pullFromCloudNow, syncToCloudNow]);
 
   useEffect(() => {
     if (!hydrated) return;

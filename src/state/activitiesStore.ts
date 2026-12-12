@@ -90,6 +90,18 @@ function deserializeRawArrays(s: SerializedRawArrays): RawArrays {
   };
 }
 
+let cloudPushInFlight: Promise<CloudSyncPushResult> | null = null;
+let autoCloudPushTimer: number | null = null;
+
+function scheduleAutoCloudPush(run: () => Promise<unknown>) {
+  if (!isCloudSyncConfigured()) return;
+  if (autoCloudPushTimer !== null) window.clearTimeout(autoCloudPushTimer);
+  autoCloudPushTimer = window.setTimeout(() => {
+    autoCloudPushTimer = null;
+    if (isCloudSyncConfigured()) void run().catch(() => {});
+  }, 1200);
+}
+
 const DEFAULT_PROVIDERS: Record<ProviderId, ProviderConnection> = {
   strava: { connected: false },
   samsung: { connected: false },
@@ -292,7 +304,10 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       ...(get().statsTimeframeExplicit ? {} : { statsTimeframe: pickDefaultStatsTimeframe(next) }),
     });
     await idbSet(ACTIVITIES_KEY, next).catch(() => {});
-    if (storedToAdd.length > 0) prefetchActivitiesInBackground(storedToAdd);
+    if (storedToAdd.length > 0) {
+      prefetchActivitiesInBackground(storedToAdd);
+      scheduleAutoCloudPush(() => get().syncToCloudNow());
+    }
 
     return {
       added: storedToAdd,
@@ -565,22 +580,33 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   },
 
   syncToCloudNow: async () => {
-    const { activities, hrZoneConfig, athleteProfile } = get();
-    let changed = false;
-    const enrichedList = await Promise.all(
-      activities.map(async (a) => {
-        if (!a.hasFullStreams || (a.splitsSummary && a.traceSample)) return a;
-        const ser = await idbGet<SerializedRawArrays>(`${STREAMS_PREFIX}${a.id}`).catch(() => undefined);
-        if (!ser) return a;
-        changed = true;
-        return enrichActivityAnalytics(a, deserializeRawArrays(ser), hrZoneConfig);
-      })
-    );
-    if (changed) {
-      set({ activities: enrichedList });
-      await idbSet(ACTIVITIES_KEY, enrichedList).catch(() => {});
+    if (cloudPushInFlight) {
+      await cloudPushInFlight.catch(() => {});
     }
-    return pushToCloud(enrichedList, hrZoneConfig, undefined, athleteProfile);
+    const run = (async () => {
+      const { activities, hrZoneConfig, athleteProfile } = get();
+      let changed = false;
+      const enrichedList = await Promise.all(
+        activities.map(async (a) => {
+          if (!a.hasFullStreams || (a.splitsSummary && a.traceSample)) return a;
+          const ser = await idbGet<SerializedRawArrays>(`${STREAMS_PREFIX}${a.id}`).catch(() => undefined);
+          if (!ser) return a;
+          changed = true;
+          return enrichActivityAnalytics(a, deserializeRawArrays(ser), hrZoneConfig);
+        })
+      );
+      if (changed) {
+        set({ activities: enrichedList });
+        await idbSet(ACTIVITIES_KEY, enrichedList).catch(() => {});
+      }
+      return pushToCloud(enrichedList, hrZoneConfig, undefined, athleteProfile);
+    })();
+    cloudPushInFlight = run;
+    try {
+      return await run;
+    } finally {
+      if (cloudPushInFlight === run) cloudPushInFlight = null;
+    }
   },
 
   pullFromCloudNow: async () => {
