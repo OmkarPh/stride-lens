@@ -21,9 +21,12 @@
 | :---: | :---: | :---: |
 | <sub>📋 **Activity Timeline**</sub> | <sub>🌍 **3D Flyover**</sub> | <sub>🤖 **MCP**</sub> |
 
-| | |
-| :---: | :---: |
-| https://github.com/user-attachments/assets/4c75b416-24bd-4aca-b5f7-dd5c0d9ef6e0 | https://github.com/user-attachments/assets/f2aa0000-1017-4903-b610-1715e8cdaf3d |
+<table align="center">
+  <tr>
+    <td align="center"><video src="https://github.com/user-attachments/assets/4c75b416-24bd-4aca-b5f7-dd5c0d9ef6e0" width="260" controls></video></td>
+    <td align="center"><video src="https://github.com/user-attachments/assets/f2aa0000-1017-4903-b610-1715e8cdaf3d" width="260" controls></video></td>
+  </tr>
+</table>
 
 Powered by MapLibre GL JS 3D globe &amp; terrain, Esri World Imagery &amp; OpenFreeMap, Mapterhorn &amp; AWS Terrarium DEM tiles, client-side WebCodecs + Mediabunny MP4 export, and a Cloudflare Workers + D1 Remote MCP backend.
 
