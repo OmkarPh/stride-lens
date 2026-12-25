@@ -42,6 +42,7 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
 
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [confirmDeleteAccountOpen, setConfirmDeleteAccountOpen] = useState(false);
+  const [deleteLocalRuns, setDeleteLocalRuns] = useState(true);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [zonesOpen, setZonesOpen] = useState(false);
@@ -348,7 +349,10 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
                   borderColor: 'rgba(255,122,122,0.45)',
                   color: '#ff7a7a',
                 }}
-                onClick={() => setConfirmDeleteAccountOpen(true)}
+                onClick={() => {
+                  setDeleteLocalRuns(true);
+                  setConfirmDeleteAccountOpen(true);
+                }}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -528,8 +532,35 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
       >
         <b style={{ fontSize: 16, color: '#ff7a7a' }}>⚠️ Delete Your Account?</b>
         <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
-          This will permanently delete your Google-linked cloud account (<b>{authUser?.email}</b>), all synced cloud runs, your athlete profile, HR zones, and your MCP token. Local runs on this device remain unless you use Clear All Runs. This action cannot be undone.
+          This will permanently delete your Google-linked cloud account (<b>{authUser?.email}</b>), all synced cloud runs, your athlete profile, HR zones, and your MCP token. This action cannot be undone.
         </p>
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: 'rgba(255, 122, 122, 0.08)',
+            border: '1px solid rgba(255, 122, 122, 0.28)',
+            fontSize: 12,
+            fontWeight: 600,
+            color: 'var(--text)',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={deleteLocalRuns}
+            onChange={e => setDeleteLocalRuns(e.target.checked)}
+            disabled={deletingAccount}
+            data-testid="delete-local-runs-checkbox"
+            style={{ width: 16, height: 16, accentColor: '#e53935', cursor: 'pointer', flexShrink: 0 }}
+          />
+          <span>
+            Also delete local runs on this device ({activitiesCount})
+          </span>
+        </label>
         <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
           <button
             className="m-btn-outline"
@@ -548,9 +579,16 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
               setDeletingAccount(true);
               try {
                 await deleteAccount();
-                recordAction('auth:delete_account');
+                if (deleteLocalRuns) {
+                  await clearAllActivities();
+                }
+                recordAction('auth:delete_account', { deleteLocalRuns });
                 setConfirmDeleteAccountOpen(false);
-                onToast('Account and cloud data deleted');
+                onToast(
+                  deleteLocalRuns
+                    ? 'Account, cloud data & local runs deleted'
+                    : 'Cloud account deleted (local runs kept on device)'
+                );
               } catch (err) {
                 onToast(err instanceof Error ? err.message : 'Failed to delete account');
               } finally {

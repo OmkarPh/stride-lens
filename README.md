@@ -8,9 +8,14 @@
   MCP for AI agents, 3D run flyovers &amp; stats analysis for your runs — no membership needed.
 </p>
 
----
-
-## Screenshots
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Web%20%2F%20PWA%20%7C%20Android-FF5A1F?style=flat-square&logo=android&logoColor=white" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Stack-React%20%2B%20TypeScript%20%2B%20Capacitor%208-119EFF?style=flat-square&logo=capacitor&logoColor=white" alt="Cross-platform Stack" />
+  <img src="https://img.shields.io/badge/MCP-ChatGPT%20%7C%20Claude%20%7C%20Cursor-10A37F?style=flat-square&logo=anthropic&logoColor=white" alt="MCP Support" />
+  <img src="https://img.shields.io/badge/3D%20Map-MapLibre%20GL%205.6-396CB9?style=flat-square&logo=maplibre&logoColor=white" alt="MapLibre GL" />
+  <img src="https://img.shields.io/badge/Backend-Cloudflare%20Workers%20%2B%20D1-F38020?style=flat-square&logo=cloudflareworkers&logoColor=white" alt="Cloudflare Workers + D1" />
+  <img src="https://img.shields.io/badge/Membership-Free-2ED47A?style=flat-square&logo=githubsponsors&logoColor=white" alt="Free" />
+</p>
 
 | <img src="docs/screenshots/timeline.jpeg" alt="Timeline — activity feed" /> | <img src="docs/screenshots/flyover.jpeg" alt="3D Flyover — Globe intro & MapLibre 3D terrain with live telemetry HUD" /> | <img src="docs/screenshots/mcp.jpeg" alt="Cloud Sync & Remote MCP — AI assistant setup for ChatGPT, Claude & editors" /> |
 | :---: | :---: | :---: |
@@ -19,8 +24,6 @@
 | | |
 | :---: | :---: |
 | https://github.com/user-attachments/assets/4c75b416-24bd-4aca-b5f7-dd5c0d9ef6e0 | https://github.com/user-attachments/assets/f2aa0000-1017-4903-b610-1715e8cdaf3d |
-
----
 
 Powered by MapLibre GL JS 3D globe &amp; terrain, Esri World Imagery &amp; OpenFreeMap, Mapterhorn &amp; AWS Terrarium DEM tiles, client-side WebCodecs + Mediabunny MP4 export, and a Cloudflare Workers + D1 Remote MCP backend.
 
@@ -130,7 +133,7 @@ To verify the signature on the generated APK:
 /Users/$USER/Library/Android/sdk/build-tools/$(ls /Users/$USER/Library/Android/sdk/build-tools | tail -n 1)/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
 ```
 
-> **Note on sideloading & Play Protect:** Signing with your own keystore makes the APK properly signed and updatable, but Android devices will still prompt friends once to allow **"Install unknown apps"** (e.g., from WhatsApp/Drive/Files) and Play Protect may ask to scan a new sideloaded app. For zero-prompt installs, upload an AAB (`cd android && ./gradlew bundleRelease`) to **Google Play Console → Internal testing** and share the opt-in link.
+> **Note on sideloading & Play Protect:** Signing with your own keystore makes the APK properly signed and updatable, but Android devices will still prompt friends once to allow **"Install unknown apps"** (e.g., from WhatsApp/Drive/Files) and Play Protect may ask to scan a new sideloaded app. For Play Store distribution, run `npm run android:bundle` (`android/app/build/outputs/bundle/release/app-release.aab`) and upload to **Google Play Console → Closed / Internal testing**.
 
 ### 3. Automated GitHub Release APKs (CI)
 
@@ -150,9 +153,9 @@ Add these 4 repository secrets in **GitHub → Settings → Secrets and variable
 | Provider | Status | Platforms | Auth / Mechanism | Notes & Findings |
 | --- | --- | --- | --- | --- |
 | **Garmin Connect** | **Active** | PWA + Android APK | Garmin Personal API Key (JWT) | Syncs activities & `.FIT` files directly via `garminPersonal.ts` (CORS-friendly on both web/PWA and native Android). |
-| **Samsung Health** | **Active** | Android APK (SDK) / PWA (ZIP) | Samsung Health Data SDK 1.1.0 | Reads `DataTypes.EXERCISE` + `ExerciseLocation` + `ExerciseLog` on-device via `SamsungHealthPlugin.kt`. Requires **Developer Mode** in Samsung Health (`Settings → About Samsung Health → tap version 10x → Developer mode (Samsung Health Data SDK) → Agree → On`) until official partner approval. PWA falls back to personal data ZIP import. |
+| **Samsung Health** | **Active** (APKs & PWA) | Android APK (SDK) / PWA (ZIP) | Samsung Health Data SDK 1.1.0 | Reads `DataTypes.EXERCISE` + `ExerciseLocation` + `ExerciseLog` on-device via `SamsungHealthPlugin.kt` (requires **Developer Mode** in Samsung Health until partner approval; disabled in Play Store `android:bundle` `.aab` builds, while `.zip` import works everywhere). |
 | **Strava** | Implemented (Hidden) | PWA + Android APK | OAuth 2.0 + Worker proxy | Code in `src/core/sync/strava.ts`, gated behind `SHOW_EXTRA_PROVIDERS = false` in `featureFlags.ts`. Single-player mode works with own Strava API app; public multi-user requires Strava approval. |
-| **Google Health Connect** | Implemented (Unused) | Android APK only | Android Health Connect API | Code in `HealthConnectPlugin.kt` & `healthConnect.ts` (currently superseded by direct Samsung Health Data SDK for Samsung users). |
+| **Google Health Connect** | Removed (v1) | — | — | Removed from v1 builds for clean Play Store submission (recoverable from git history when ready to ship with Play's Health Connect declaration). |
 | **Fitbit (Google Health API)** | Not implemented | PWA + Android APK | Google OAuth 2.0 (`health.googleapis.com`) | Legacy Fitbit Web API (`api.fitbit.com`) is deprecated/shut down. Replacement **Google Health API** supports TCX GPS export (`exportExerciseTcx`), is self-service for ≤100 test users, and requires OAuth verification + CASA security assessment for >100 public users. |
 | **Amazfit (Zepp Health)** | Not implemented | — | None available | No public cloud REST API or OAuth for reading workouts/GPS; Zepp OS SDK is watch-only. Users can manually export GPX/FIT/TCX from Zepp or sync via Strava. |
 | **Intervals.icu** | Dropped | — | — | Considered as a bridge for Samsung Health, but dropped because it requires users to install/configure an extra third-party sync app (e.g. Health Sync). |
@@ -161,15 +164,16 @@ Add these 4 repository secrets in **GitHub → Settings → Secrets and variable
 
 Open a `.gpx` file (or drag and drop one anywhere on the window), or select a preloaded sample route. In the sidebar you can customize:
 - **Format:** 9:16 (Stories/Reels/Shorts), 16:9 (Landscape), 1:1 (Square), 4:5 (Feed).
-- **Video duration:** Default 28 s (10–90 s with 1 s precision).
+- **Video duration:** Default 29 s (10–90 s with 1 s precision).
 - **Timing:** Steady (distance-paced) vs. Real pace (time-paced).
-- **Camera & Map:** Satellite vs. Outdoor vector map, Cinematic vs. Chase camera, Tilt angle, Distance scale (default 1.10×), and Terrain exaggeration.
+- **Camera & Map:** Globe vs. Area intro, Satellite vs. Outdoor vector map (with 3D building path occlusion), Cinematic vs. Chase camera, Tilt angle, Distance scale (default 1.10×), and Terrain exaggeration.
 - **Overlays:** Title, visible stat cards (up to 6), elevation profile toggle, units (metric/imperial), font, card background opacity, and 8 accent color themes.
 
 Click **Export** to render a Full HD MP4 video with a 3-second overview outro showing your final activity stats.
 
 ## Documentation
 
+- [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md): Current implementation status, Play Store release prep, and roadmap.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): Data flow, pipeline architecture, and module map.
 - [docs/DECISIONS.md](docs/DECISIONS.md): Architectural decisions and rationale (`D1`–`D24`).
 - [docs/THEME.md](docs/THEME.md): Color theme tokens, dark/light mode specs, and icon asset guide.
