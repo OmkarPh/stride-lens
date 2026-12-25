@@ -27,7 +27,6 @@ import {
   fetchStravaAthleteProfile,
   loadStravaTokens,
 } from '../core/sync/strava';
-import { fetchHealthConnectActivities, fetchHealthConnectProfile } from '../core/sync/healthConnect';
 import { fetchSamsungSdkActivitiesBatched, fetchSamsungSdkProfile } from '../core/sync/samsungSdk';
 import {
   clearGarminPersonalAuth,
@@ -118,7 +117,6 @@ interface ActivitiesState {
   statsTimeframe: StatsTimeframe;
   statsTimeframeExplicit: boolean;
   syncingStrava: boolean;
-  syncingHealthConnect: boolean;
   syncingSamsungSdk: boolean;
   syncingGarmin: boolean;
   garminKeyAlert: 'none' | 'expiring_soon' | 'expired';
@@ -128,7 +126,6 @@ interface ActivitiesState {
   addActivities: (candidates: ParsedActivityCandidate[], opts?: { skipDuplicates?: boolean }) => Promise<{ added: StoredActivity[]; skipped: number }>;
   loadActivityStreams: (id: string) => Promise<RawArrays | null>;
   syncStrava: (opts?: { full?: boolean }) => Promise<{ added: number; skipped: number }>;
-  syncHealthConnect: (opts?: { full?: boolean; promptRouteConsent?: boolean }) => Promise<{ added: number; skipped: number }>;
   syncSamsungSdk: (opts?: { full?: boolean }) => Promise<{ added: number; skipped: number }>;
   syncGarmin: () => Promise<{ added: number; skipped: number }>;
   dismissGarminKeyAlert: () => void;
@@ -188,7 +185,6 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   statsTimeframe: '7d',
   statsTimeframeExplicit: false,
   syncingStrava: false,
-  syncingHealthConnect: false,
   syncingSamsungSdk: false,
   syncingGarmin: false,
   garminKeyAlert: 'none',
@@ -381,35 +377,6 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       return { added: added.length, skipped };
     } finally {
       set({ syncingStrava: false });
-    }
-  },
-
-  syncHealthConnect: async (opts) => {
-    if (get().syncingHealthConnect) return { added: 0, skipped: 0 };
-    set({ syncingHealthConnect: true });
-    try {
-      const prevSync = get().providers.samsung.lastSyncAt;
-      const hasHcActs = get().activities.some(a => a.id.startsWith('hc-'));
-      const sinceEpochMs = !opts?.full && hasHcActs && prevSync
-        ? Math.max(0, prevSync - 3600_000)
-        : undefined;
-      const candidates = await fetchHealthConnectActivities({
-        sinceEpochMs,
-        promptRouteConsent: opts?.promptRouteConsent ?? false,
-      });
-      const { added, skipped } = await get().addActivities(candidates, { skipDuplicates: true });
-      const prof = await fetchHealthConnectProfile().catch(() => null);
-      if (prof) get().mergeProviderProfile(prof);
-      const samsungCount = get().activities.filter(a => a.source === 'samsung').length;
-      get().setProvider('samsung', {
-        connected: true,
-        accountName: 'Health Connect',
-        lastSyncAt: Date.now(),
-        activityCount: samsungCount,
-      });
-      return { added: added.length, skipped };
-    } finally {
-      set({ syncingHealthConnect: false });
     }
   },
 

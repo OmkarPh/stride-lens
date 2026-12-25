@@ -83,6 +83,7 @@ interface AuthState {
   startGoogleSignIn: () => Promise<void>;
   completeTokenSignIn: (token: string) => Promise<void>;
   rotateMcpToken: () => Promise<string>;
+  deleteAccount: () => Promise<void>;
   signOut: () => void;
 }
 
@@ -262,6 +263,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     set({ mcpToken: data.mcpToken });
     return data.mcpToken;
+  },
+
+  deleteAccount: async () => {
+    const token = get().sessionToken;
+    if (!token) throw new Error('Sign in required');
+    const res = await fetch(`${apiOrigin()}/api/auth/account`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Failed to delete account');
+    }
+    get().signOut();
   },
 
   signOut: () => {

@@ -29,7 +29,6 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        registerPlugin(HealthConnectPlugin.class);
         registerPlugin(SamsungHealthPlugin.class);
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);

@@ -604,6 +604,19 @@ export default {
         return jsonResponse({ ok: true, mcpToken: fresh });
       }
 
+      if (url.pathname === '/api/auth/account') {
+        if (req.method !== 'DELETE') return jsonResponse({ error: 'Method not allowed' }, 405);
+        const userId = await resolveSessionUserId(req, env);
+        if (!userId) return jsonResponse({ error: 'Unauthorized' }, 401);
+
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM activities WHERE user_id = ?').bind(userId),
+          env.DB.prepare('DELETE FROM user_profiles WHERE user_id = ?').bind(userId),
+          env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId),
+        ]);
+        return jsonResponse({ ok: true });
+      }
+
       if (url.pathname === '/api/auth/google/start') {
         if (!env.GOOGLE_CLIENT_ID || !env.AUTH_JWT_SECRET) {
           return jsonResponse({ error: 'Google Sign-In is not configured on the server' }, 500);

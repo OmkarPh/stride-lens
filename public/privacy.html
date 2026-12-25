@@ -1,11 +1,15 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Privacy Policy — Stride Lens</title>
+  <title>Privacy Policy — StrideLens</title>
   <style>
-    :root { color-scheme: dark light; }
+    :root {
+      color-scheme: dark light;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       max-width: 680px;
@@ -15,14 +19,39 @@
       color: #e6e8ec;
       background: #0d1016;
     }
+
     @media (prefers-color-scheme: light) {
-      body { color: #1a1f29; background: #fafafa; }
-      .card { background: #ffffff; border-color: #e2e6ee; }
-      a { color: #e04810; }
+      body {
+        color: #1a1f29;
+        background: #fafafa;
+      }
+
+      .card {
+        background: #ffffff;
+        border-color: #e2e6ee;
+      }
+
+      a {
+        color: #e04810;
+      }
     }
-    h1 { font-size: 26px; margin-bottom: 4px; }
-    .meta { color: #8c95a6; font-size: 13px; margin-bottom: 24px; }
-    h2 { font-size: 16px; margin-top: 24px; }
+
+    h1 {
+      font-size: 26px;
+      margin-bottom: 4px;
+    }
+
+    .meta {
+      color: #8c95a6;
+      font-size: 13px;
+      margin-bottom: 24px;
+    }
+
+    h2 {
+      font-size: 16px;
+      margin-top: 24px;
+    }
+
     .card {
       background: #141923;
       border: 1px solid #242b3a;
@@ -30,28 +59,54 @@
       padding: 16px 18px;
       margin: 18px 0;
     }
-    a { color: #ff6b35; }
+
+    a {
+      color: #ff6b35;
+    }
   </style>
 </head>
+
 <body>
   <h1>Privacy Policy</h1>
-  <div class="meta">Stride Lens · Hobby Project · Last updated: December 2026</div>
+  <div class="meta">StrideLens · Hobby Project · Last updated: December 2026</div>
 
   <div class="card">
-    <strong>Short version:</strong> Stride Lens is a free hobby running app. Your GPS files and stats stay on your device unless you choose to connect a fitness provider or turn on Cloud Sync. We don't sell your data, run ads, or track you across the web.
+    <strong>Short version:</strong> StrideLens is a free hobby running app. Your GPS files, stats, and videos stay on
+    your device unless you choose to sign in for Cloud Sync or connect a fitness provider. We don't sell your data, run
+    ads, or track you across the web.
   </div>
 
   <h2>1. What stays on your device</h2>
-  <p>GPX/FIT files, Samsung Health exports, and 3D flyover videos are processed locally in your browser/app and stored in on-device storage (IndexedDB).</p>
+  <p>GPX/FIT files, Samsung Health exports, full high-resolution GPS/HR streams, and 3D flyover videos are processed
+    locally in your browser/app and stored in on-device storage (IndexedDB).</p>
 
-  <h2>2. Optional integrations &amp; Cloud Sync</h2>
+  <h2>2. Optional Sign-In, Cloud Sync &amp; Providers</h2>
   <ul>
-    <li><strong>Sign-In (Google / Email):</strong> Used only to identify your account so your runs sync across devices and your personal MCP link stays yours. We only store your email, display name, and login identifier.</li>
-    <li><strong>Cloud Sync &amp; MCP:</strong> If you tap Sync, activity summaries (distance, pace, splits, heart-rate zones, and a downsampled route trace) are stored in our Cloudflare D1 database so you can query them from your own AI tools (Claude, ChatGPT, etc.).</li>
-    <li><strong>Strava / Garmin / Health Connect:</strong> Tokens and fitness data are fetched only when you connect them and used solely to display your runs and stats.</li>
+    <li><strong>Google Sign-In:</strong> Used only to identify your account so your runs sync across devices and your
+      personal MCP link stays yours. We store your email, display name, and login identifier in Cloudflare D1 (your
+      Google profile photo URL is only used in your active session and is not stored in our database).</li>
+    <li><strong>Cloud Sync &amp; MCP:</strong> When signed in, Cloud Sync automatically backs up activity summaries
+      (distance, pace, splits, heart-rate zones, and a downsampled route trace), plus your optional athlete profile
+      (height, weight, birth date) and HR zones in Cloudflare D1 so you can query them from your own AI tools (ChatGPT,
+      Claude, Cursor, etc.) via your private MCP Bearer token.</li>
+    <li><strong>Fitness Providers (Garmin, Samsung Health, Strava, Health Connect):</strong> Tokens and fitness/profile
+      data are accessed only when you explicitly connect a provider and are used solely to display your runs, HR zones,
+      and stats.</li>
   </ul>
 
   <h2>3. Data sharing &amp; deletion</h2>
-  <p>We never sell or share your data with third parties. You can clear local data anytime in Settings, or reach out on the <a href="https://github.com/OmkarPh/stride-lens">Stride Lens GitHub repository</a> if you want your cloud account data deleted.</p>
+  <p>We never sell or share your data with third parties or AI providers except when you explicitly connect your own AI
+    assistant using your personal MCP token.</p>
+
+  <h2 id="delete-account">4. Deleting your account &amp; data</h2>
+  <ul>
+    <li><strong>In the app:</strong> Open <strong>Settings &rarr; Delete My Account</strong> to permanently delete your
+      cloud account, synced runs, athlete profile, HR zones, and MCP token immediately. You can also delete local runs
+      via <strong>Settings &rarr; Clear All Runs</strong>.</li>
+    <li><strong>Web request:</strong> If you no longer have the app installed, open a deletion request on the <a
+        href="https://github.com/OmkarPh/stride-lens/issues">StrideLens GitHub repository</a> with your signed-in email
+      address.</li>
+  </ul>
 </body>
+
 </html>

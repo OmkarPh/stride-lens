@@ -1,6 +1,6 @@
 # Stride Lens — Build Plan, Status & Roadmap
 
-**Last Updated:** 2026-12-12  
+**Last Updated:** 2026-12-25  
 **Platforms:** Web / PWA (Vite + React + TypeScript), Android (Capacitor 8)  
 **Backend:** Cloudflare Workers + D1 (`worker/stridelens-api` at `https://stridelens-api.stridelens.workers.dev`)
 
@@ -61,9 +61,19 @@
   - **Fixed Close Route Thumbnails (`RouteThumbnail.tsx`, `prefetchTiles.ts`):** Locked to `0.84` close framing; removed unused zoom selector.
   - **BottomSheet & Diagnostics (`BottomSheet.tsx`, `DevDiagnosticsSheet.tsx`):** Nested-scroll fix so scrolling **Recent Events** doesn't dismiss the sheet; Copy & Clear Logs icons with inline confirmation.
 
+### G. Play Store Release Prep
+- **Implemented:**
+  - **`.aab` Bundle & Samsung Gating (`package.json`, `featureFlags.ts`):** `npm run android:bundle` builds the signed release `.aab` with `VITE_DISABLE_SAMSUNG_HEALTH=true` (hiding direct Samsung Health SDK connect until Samsung Partner approval), while `android:apk` and `android:release` keep Developer Mode Samsung Health enabled for friends.
+  - **Account & Cloud Data Deletion (`worker/stridelens-api`, `authStore.ts`, `SettingsTab.tsx`, `public/privacy.html`):** Added `DELETE /api/auth/account` (deletes `activities`, `user_profiles`, and `users` rows in D1), **Settings → Delete My Account** confirmation sheet, and `privacy.html#delete-account`.
+  - **Feature Graphic Generator (`scripts/generate-feature-graphic.mjs`):** `npm run playstore:graphic` renders `public/feature-graphic.png` (`1024×500`, 24-bit RGB PNG) from `CONFIG` (headline, subtext, pills, and `docs/screenshots/`).
+- **Pending:**
+  - Deploy `worker/stridelens-api` (`npx wrangler deploy`) so `DELETE /api/auth/account` is live.
+  - Remove unused `android.permission.health.READ_*` permissions in `AndroidManifest.xml` for v1 (or enable Health Connect and submit Play's declaration).
+  - Once Play Console account verification completes: upload `.aab` + `public/feature-graphic.png` + `public/icon-512.png` + `docs/screenshots/*.jpeg` to **Closed testing** (`12+` testers × `14` continuous days) before applying for Production.
+
 ---
 
 ## 2. Pending Release / Checkpoint Tasks
 
-1. **Android Signed Release APK:** Run `npm run android:release` to bundle the latest features (auto cloud sync, Globe intro, 3D building path occlusion, updated share invite text) into `android/app/build/outputs/apk/release/app-release.apk` for distribution.
-2. **Future Milestones:** Native Android Google One-Tap (`serverClientId`), ChatGPT App Directory domain verification (`/.well-known/openai-apps-challenge`), `z=1..12` preview tile prefetching, and `SHOW_EXTRA_PROVIDERS = true` when ready for Strava/Health Connect.
+1. **Worker & Bundle Release:** Deploy `worker/stridelens-api` (`npx wrangler deploy`), clean up unused Health Connect permissions in `AndroidManifest.xml` (if keeping `SHOW_EXTRA_PROVIDERS = false`), and run `npm run android:bundle` for Play Console + `npm run android:release` for friend APK sharing.
+2. **Future Milestones:** Native Android Google One-Tap (`serverClientId`), ChatGPT App Directory domain verification (`/.well-known/openai-apps-challenge`), `z=1..12` preview tile prefetching, Samsung Health Partner approval, and `SHOW_EXTRA_PROVIDERS = true`.

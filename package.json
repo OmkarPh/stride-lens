@@ -12,6 +12,8 @@
     "android:sync": "npm run build && npx cap sync android",
     "android:apk": "npm run build && npx cap sync android && cd android && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home ./gradlew assembleDebug",
     "android:release": "npm run build && npx cap sync android && cd android && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home ./gradlew assembleRelease",
+    "android:bundle": "VITE_DISABLE_SAMSUNG_HEALTH=true npm run build && npx cap sync android && cd android && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home ./gradlew bundleRelease",
+    "playstore:graphic": "node scripts/generate-feature-graphic.mjs",
     "pwa:deploy": "npm run build && npx wrangler pages deploy dist --project-name=stridelens",
     "mcp:build": "esbuild mcp/server.ts --bundle --platform=node --format=esm --outfile=mcp/dist/server.mjs --packages=external"
   },

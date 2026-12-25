@@ -33,12 +33,16 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
   const hrZoneConfig = useActivitiesStore(s => s.hrZoneConfig);
   const setHrZoneConfig = useActivitiesStore(s => s.setHrZoneConfig);
   const activitiesCount = useActivitiesStore(s => s.activities.length);
+  const authUser = useAuthStore(s => s.user);
+  const deleteAccount = useAuthStore(s => s.deleteAccount);
   const clearAllActivities = useActivitiesStore(s => s.clearAllActivities);
   const videos = useVideoLibraryStore(s => s.videos);
   const savedVideosCount = videos.filter(v => v.bookmarked).length;
   const cachedVideosCount = videos.filter(v => !v.bookmarked).length;
 
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmDeleteAccountOpen, setConfirmDeleteAccountOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [zonesOpen, setZonesOpen] = useState(false);
   const [videosOpen, setVideosOpen] = useState(false);
@@ -323,6 +327,38 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
               </svg>
             </button>
           </div>
+
+          {authUser && (
+            <div className="m-settings-item">
+              <div className="m-settings-info">
+                <b>Delete My Account</b>
+                <p>Permanently delete your account, cloud runs, profile &amp; MCP token</p>
+              </div>
+              <button
+                className="m-pill-btn"
+                data-testid="delete-account-btn"
+                aria-label="Delete my account"
+                title="Delete my account"
+                style={{
+                  width: 38,
+                  height: 36,
+                  padding: 0,
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  borderColor: 'rgba(255,122,122,0.45)',
+                  color: '#ff7a7a',
+                }}
+                onClick={() => setConfirmDeleteAccountOpen(true)}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                  <circle cx="8.5" cy="7" r="4" />
+                  <line x1="18" y1="8" x2="23" y2="13" />
+                  <line x1="23" y1="8" x2="18" y2="13" />
+                </svg>
+              </button>
+            </div>
+          )}
         </div>
 
         <button
@@ -481,6 +517,48 @@ export function SettingsTab({ onNavigate, onToast, openGarminSetupSignal }: Prop
             }}
           >
             Delete All Runs
+          </button>
+        </div>
+      </BottomSheet>
+
+      <BottomSheet
+        open={confirmDeleteAccountOpen}
+        onClose={() => !deletingAccount && setConfirmDeleteAccountOpen(false)}
+        testId="confirm-delete-account-sheet"
+      >
+        <b style={{ fontSize: 16, color: '#ff7a7a' }}>⚠️ Delete Your Account?</b>
+        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
+          This will permanently delete your Google-linked cloud account (<b>{authUser?.email}</b>), all synced cloud runs, your athlete profile, HR zones, and your MCP token. Local runs on this device remain unless you use Clear All Runs. This action cannot be undone.
+        </p>
+        <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+          <button
+            className="m-btn-outline"
+            style={{ flex: 1 }}
+            disabled={deletingAccount}
+            onClick={() => setConfirmDeleteAccountOpen(false)}
+          >
+            Cancel
+          </button>
+          <button
+            className="m-btn-primary"
+            data-testid="confirm-delete-account-btn"
+            style={{ flex: 1, background: '#e53935', boxShadow: '0 4px 14px rgba(229,57,53,0.35)' }}
+            disabled={deletingAccount}
+            onClick={async () => {
+              setDeletingAccount(true);
+              try {
+                await deleteAccount();
+                recordAction('auth:delete_account');
+                setConfirmDeleteAccountOpen(false);
+                onToast('Account and cloud data deleted');
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Failed to delete account');
+              } finally {
+                setDeletingAccount(false);
+              }
+            }}
+          >
+            {deletingAccount ? 'Deleting…' : 'Delete Account'}
           </button>
         </div>
       </BottomSheet>
