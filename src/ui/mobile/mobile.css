@@ -2183,3 +2183,37 @@
   border-color: var(--accent);
   color: #fff;
 }
+
+/* Desktop / wide-screen web layout */
+@media (min-width: 769px) {
+  body {
+    background: #06080c;
+  }
+
+  [data-theme="light"] body {
+    background: #e9edf3;
+  }
+
+  .m-shell {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.35);
+  }
+
+  .m-sheet {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+  }
+
+  .m-viewport,
+  .m-sheet {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  }
+}
