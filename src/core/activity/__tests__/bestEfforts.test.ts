@@ -60,4 +60,14 @@ describe('computeBestEffortsFromStreams', () => {
       expect(efforts['1k']!).toBeGreaterThanOrEqual(135);
     }
   });
+
+  it('calibrates cumulative GPS distance to knownDistanceMeters so GPS jitter does not inflate PRs', () => {
+    // 1020m raw GPS over 300s (~2% zigzag), but watch distance is 1000m -> 1k PR should be ~300s, not ~294s
+    const raw = buildTrack([{ meters: 1020, paceSecPerKm: 294.1176, stepM: 10 }]);
+    const uncalibrated = computeBestEffortsFromStreams(raw);
+    const calibrated = computeBestEffortsFromStreams(raw, 1000);
+    expect(uncalibrated['1k']!).toBeLessThan(296);
+    expect(calibrated['1k']!).toBeGreaterThanOrEqual(299);
+    expect(calibrated['1k']!).toBeLessThanOrEqual(301);
+  });
 });

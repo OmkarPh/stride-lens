@@ -69,6 +69,11 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @JavascriptInterface
+                public String saveFileToDownloads(String fileName, String mimeType, String base64Data) {
+                    return writeMediaToDownloads(fileName, mimeType, base64Data);
+                }
+
+                @JavascriptInterface
                 public String shareImage(String fileName, String title, String base64Data) {
                     return launchMediaShare(fileName, "image/png", "Share Run Card", title, base64Data);
                 }

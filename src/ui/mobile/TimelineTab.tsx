@@ -9,7 +9,7 @@ import type { RawArrays } from '../../core/track/pipeline';
 import { computeActivityPrBadges } from '../../core/activity/stats';
 import { computeRunHealth, type RunHealthSummary } from '../../core/activity/trainingLoad';
 import { SHOW_EXTRA_PROVIDERS, SHOW_SAMSUNG_HEALTH } from '../../core/sync/featureFlags';
-import { isSamsungSdkSupportedPlatform } from '../../core/sync/samsungSdk';
+import { isSamsungSdkSupportedPlatform, openSamsungHealthApp } from '../../core/sync/samsungSdk';
 import { BottomSheet } from './BottomSheet';
 import { BrandLogoIcon } from './BrandLogoIcon';
 import { HeaderAccountButton } from './HeaderAccountButton';
@@ -89,6 +89,8 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
   const syncSamsungSdk = useActivitiesStore(s => s.syncSamsungSdk);
   const syncingGarmin = useActivitiesStore(s => s.syncingGarmin);
   const syncGarmin = useActivitiesStore(s => s.syncGarmin);
+  const samsungSyncAlert = useActivitiesStore(s => s.samsungSyncAlert);
+  const dismissSamsungSyncAlert = useActivitiesStore(s => s.dismissSamsungSyncAlert);
   const isAndroidSamsungSdk = isSamsungSdkSupportedPlatform();
   const canSyncAny =
     providers.strava.connected ||
@@ -552,6 +554,64 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
                 )}
               </div>
             </div>
+
+            {SHOW_SAMSUNG_HEALTH && isAndroidSamsungSdk && samsungSyncAlert !== 'none' && (
+              <div
+                data-testid="samsung-sync-alert-card"
+                style={{
+                  marginBottom: 10,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'rgba(251, 191, 36, 0.08)',
+                  border: '1px solid rgba(251, 191, 36, 0.30)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                  <div style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--text)' }}>
+                    <b style={{ color: '#fbbf24' }}>
+                      {samsungSyncAlert === 'asleep'
+                        ? 'Samsung Health is asleep in the background'
+                        : 'Samsung Health needs an update'}
+                    </b>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                      {samsungSyncAlert === 'asleep'
+                        ? 'Open Samsung Health once (or Force Stop & reopen), then tap Retry.'
+                        : 'Update Samsung Health in Play Store or Galaxy Store to sync runs.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss Samsung Health notice"
+                    onClick={dismissSamsungSyncAlert}
+                    style={{ background: 'none', border: 0, color: 'var(--muted)', fontSize: 14, cursor: 'pointer', padding: '0 2px', lineHeight: 1 }}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="m-pill-btn"
+                    style={{ height: 30, padding: '0 10px', fontSize: 11, fontWeight: 700 }}
+                    onClick={() => void openSamsungHealthApp()}
+                  >
+                    Open Samsung Health
+                  </button>
+                  <button
+                    type="button"
+                    className="m-pill-btn"
+                    disabled={syncingSamsungSdk}
+                    style={{ height: 30, padding: '0 10px', fontSize: 11, fontWeight: 700 }}
+                    onClick={() => void syncSamsungSdk().catch(() => {})}
+                  >
+                    {syncingSamsungSdk ? 'Syncing…' : '↻ Retry'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {filtered.length === 0 ? (
               <div className="m-empty-card" style={{ marginTop: 8 }}>

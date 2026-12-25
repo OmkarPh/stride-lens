@@ -48,6 +48,7 @@ export interface StoredActivity {
   hasFullStreams: boolean;
   /** Pre-computed fastest continuous elapsed-time segments (sec) per distance */
   bestEfforts?: BestEffortsMap;
+  bestEffortsCalibrated?: boolean;
   /** Pre-computed per-segment pace distribution (km) from GPS trackpoints */
   paceBuckets?: PaceBucketsKm;
   /** Pre-computed 15s/km pace histogram (km per bin) for runner-adaptive pace zones */

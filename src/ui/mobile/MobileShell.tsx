@@ -203,7 +203,14 @@ export function MobileShell() {
     if (samsungConnected && isSamsungSdkSupportedPlatform() && (!samsungLastSyncAt || now - samsungLastSyncAt > minAgeMs)) {
       void syncSamsungSdk().then(({ added }) => {
         if (added > 0) showToast(`Synced ${added} new Samsung Health ${added === 1 ? 'run' : 'runs'}`);
-      }).catch(() => {});
+      }).catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('asleep in the background')) {
+          showToast('Samsung Health is asleep — open it once to sync');
+        } else if (msg.includes('needs an update')) {
+          showToast('Update Samsung Health to sync runs');
+        }
+      });
     }
     if (isCloudSyncConfigured()) {
       const lastCloudSync = loadCloudSyncConfig().lastSyncedAt ?? 0;

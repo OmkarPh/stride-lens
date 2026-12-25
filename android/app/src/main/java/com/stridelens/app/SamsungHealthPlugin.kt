@@ -1,6 +1,8 @@
 package com.stridelens.app
 
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -46,9 +48,9 @@ class SamsungHealthPlugin : Plugin() {
         )
     }
 
-    private fun isSamsungHealthInstalled(): Boolean {
+    private fun getSamsungHealthVersionCode(): Long? {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(
                     SAMSUNG_HEALTH_PACKAGE,
                     PackageManager.PackageInfoFlags.of(0)
@@ -57,11 +59,43 @@ class SamsungHealthPlugin : Plugin() {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(SAMSUNG_HEALTH_PACKAGE, 0)
             }
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+            else @Suppress("DEPRECATION") info.versionCode.toLong()
         } catch (_: Exception) {
-            false
+            null
+        }
+    }
+
+    private fun isSamsungHealthInstalled(): Boolean = getSamsungHealthVersionCode() != null
+
+    private fun formatPlatformError(raw: String): String {
+        if (raw.contains("too old", ignoreCase = true)) {
+            val ver = getSamsungHealthVersionCode() ?: 0L
+            return if (ver >= 6270000L) {
+                "Samsung Health is asleep in the background. Open Samsung Health once (or Force Stop & reopen), then retry Sync."
+            } else {
+                "Samsung Health needs an update from Play Store or Galaxy Store to support SDK sync."
+            }
+        }
+        return raw
+    }
+
+    @PluginMethod
+    fun openSamsungHealthApp(call: PluginCall) {
+        val launch = context.packageManager.getLaunchIntentForPackage(SAMSUNG_HEALTH_PACKAGE)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launch)
+            call.resolve(JSObject().apply { put("opened", true) })
+            return
+        }
+        try {
+            val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$SAMSUNG_HEALTH_PACKAGE"))
+            market.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(market)
+            call.resolve(JSObject().apply { put("opened", true) })
+        } catch (_: Exception) {
+            call.resolve(JSObject().apply { put("opened", false) })
         }
     }
 
@@ -105,7 +139,7 @@ class SamsungHealthPlugin : Plugin() {
                     put("installed", true)
                     put("hasPermissions", false)
                     put("resolvable", e.hasResolution)
-                    put("reason", e.errorMessage ?: e.message ?: "Samsung Health setup required")
+                    put("reason", formatPlatformError(e.errorMessage ?: e.message ?: "Samsung Health setup required"))
                 }
                 call.resolve(res)
             } catch (e: Exception) {
@@ -113,7 +147,7 @@ class SamsungHealthPlugin : Plugin() {
                     put("available", true)
                     put("installed", true)
                     put("hasPermissions", false)
-                    put("reason", e.message ?: "Failed to check Samsung Health availability")
+                    put("reason", formatPlatformError(e.message ?: "Failed to check Samsung Health availability"))
                 }
                 call.resolve(res)
             }
@@ -154,14 +188,14 @@ class SamsungHealthPlugin : Plugin() {
                     }
                     call.reject("Samsung Health requires an update or setup. Complete the prompt and try again.")
                 } else {
-                    call.reject(e.errorMessage ?: e.message ?: "Samsung Health platform error")
+                    call.reject(formatPlatformError(e.errorMessage ?: e.message ?: "Samsung Health platform error"))
                 }
             } catch (e: AuthorizationException) {
                 call.reject(formatAuthError(e))
             } catch (e: HealthDataException) {
-                call.reject(e.errorMessage ?: e.message ?: "Samsung Health error (${e.errorCode})")
+                call.reject(formatPlatformError(e.errorMessage ?: e.message ?: "Samsung Health error (${e.errorCode})"))
             } catch (e: Exception) {
-                call.reject(e.message ?: "Failed to request Samsung Health permissions")
+                call.reject(formatPlatformError(e.message ?: "Failed to request Samsung Health permissions"))
             }
         }
     }
@@ -274,12 +308,14 @@ class SamsungHealthPlugin : Plugin() {
                     response.pageToken?.takeIf { it.isNotEmpty() }?.let { put("nextPageToken", it) }
                 }
                 call.resolve(result)
+            } catch (e: ResolvablePlatformException) {
+                call.reject(formatPlatformError(e.errorMessage ?: e.message ?: "Samsung Health setup required"))
             } catch (e: AuthorizationException) {
                 call.reject(formatAuthError(e))
             } catch (e: HealthDataException) {
-                call.reject(e.errorMessage ?: e.message ?: "Failed to read Samsung Health exercises")
+                call.reject(formatPlatformError(e.errorMessage ?: e.message ?: "Failed to read Samsung Health exercises"))
             } catch (e: Exception) {
-                call.reject(e.message ?: "Failed to read Samsung Health exercises")
+                call.reject(formatPlatformError(e.message ?: "Failed to read Samsung Health exercises"))
             }
         }
     }

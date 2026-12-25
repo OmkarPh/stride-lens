@@ -58,6 +58,7 @@ interface SamsungHealthPluginInterface {
   requestSamsungPermissions(): Promise<{ granted: boolean }>;
   readExerciseSessions(opts?: SamsungReadSessionsOpts): Promise<SamsungReadSessionsResponse>;
   readUserProfile(): Promise<{ heightCm?: number; weightKg?: number; birthDate?: string }>;
+  openSamsungHealthApp(): Promise<{ opened: boolean }>;
 }
 
 const SamsungHealthPlugin = registerPlugin<SamsungHealthPluginInterface>('SamsungHealth');
@@ -83,6 +84,16 @@ export async function requestSamsungSdkPermissions(): Promise<{ granted: boolean
     throw new Error('Samsung Health SDK is only available in the Android app.');
   }
   return SamsungHealthPlugin.requestSamsungPermissions();
+}
+
+export async function openSamsungHealthApp(): Promise<boolean> {
+  if (!isSamsungSdkSupportedPlatform()) return false;
+  try {
+    const res = await SamsungHealthPlugin.openSamsungHealthApp();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
 }
 
 /** Best-effort read of Samsung Health user profile (height, weight, birth date). */

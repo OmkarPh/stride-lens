@@ -11,7 +11,7 @@ import {
   type PaceBucketsKm,
   type PaceHistogramKm,
 } from '../core/activity/bestEfforts';
-import { pickDefaultStatsTimeframe, type StatsTimeframe } from '../core/activity/stats';
+import { type StatsTimeframe } from '../core/activity/stats';
 import {
   computeAgeFromProfile,
   mergeAthleteProfile,
@@ -57,6 +57,17 @@ const PROVIDERS_KEY = 'stridelens:providers';
 const HR_ZONES_KEY = 'stridelens:hrZones';
 const ATHLETE_PROFILE_KEY = 'stridelens:athleteProfile';
 const STREAMS_PREFIX = 'stridelens:streams:';
+const STATS_TIMEFRAME_KEY = 'stridelens:statsTimeframe';
+
+function loadSavedStatsTimeframe(): StatsTimeframe {
+  try {
+    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(STATS_TIMEFRAME_KEY) : null;
+    if (v === '7d' || v === '4w' || v === 'ytd' || v === 'all') return v;
+  } catch {
+    // ignore storage errors
+  }
+  return 'all';
+}
 
 interface SerializedRawArrays {
   name: string;
@@ -121,6 +132,7 @@ interface ActivitiesState {
   syncingGarmin: boolean;
   garminKeyAlert: 'none' | 'expiring_soon' | 'expired';
   garminDaysLeft?: number;
+  samsungSyncAlert: 'none' | 'asleep' | 'outdated';
 
   restoreActivities: () => Promise<void>;
   addActivities: (candidates: ParsedActivityCandidate[], opts?: { skipDuplicates?: boolean }) => Promise<{ added: StoredActivity[]; skipped: number }>;
@@ -129,6 +141,7 @@ interface ActivitiesState {
   syncSamsungSdk: (opts?: { full?: boolean }) => Promise<{ added: number; skipped: number }>;
   syncGarmin: () => Promise<{ added: number; skipped: number }>;
   dismissGarminKeyAlert: () => void;
+  dismissSamsungSyncAlert: () => void;
   renameActivity: (id: string, name: string) => Promise<void>;
   removeActivity: (id: string) => Promise<void>;
   clearAllActivities: () => Promise<void>;
@@ -182,13 +195,14 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   activeActivityId: null,
   hrZoneConfig: buildDefaultZones(DEFAULT_RUNNER_AGE),
   athleteProfile: null,
-  statsTimeframe: '7d',
-  statsTimeframeExplicit: false,
+  statsTimeframe: loadSavedStatsTimeframe(),
+  statsTimeframeExplicit: true,
   syncingStrava: false,
   syncingSamsungSdk: false,
   syncingGarmin: false,
   garminKeyAlert: 'none',
   garminDaysLeft: undefined,
+  samsungSyncAlert: 'none',
 
   restoreActivities: async () => {
     try {
@@ -226,26 +240,28 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
         athleteProfile,
         garminKeyAlert,
         garminDaysLeft,
-        ...(get().statsTimeframeExplicit ? {} : { statsTimeframe: pickDefaultStatsTimeframe(restored) }),
       });
       prefetchActivitiesInBackground(restored);
       if (providers.garmin.connected) {
         void hydrateMissingGarminStreams(restored, get().loadActivityStreams);
       }
-      // Lazily backfill Strava-style sliding-window Best Efforts, Pace Buckets & Pace Histogram
+      // Lazily backfill / recalibrate Strava-style sliding-window Best Efforts, Pace Buckets & Pace Histogram
       const needsBackfill = restored.filter(
-        a => a.hasFullStreams && (!a.bestEfforts || !a.paceBuckets || !a.paceHist) && (a.sport === 'run' || a.sport === 'trail_run')
+        a => a.hasFullStreams && (!a.bestEfforts || !a.bestEffortsCalibrated || !a.paceBuckets || !a.paceHist) && (a.sport === 'run' || a.sport === 'trail_run')
       );
       if (needsBackfill.length > 0) {
         void (async () => {
-          const updates = new Map<string, { bestEfforts: BestEffortsMap; paceBuckets: PaceBucketsKm; paceHist: PaceHistogramKm }>();
+          const updates = new Map<string, { bestEfforts: BestEffortsMap; bestEffortsCalibrated: boolean; paceBuckets: PaceBucketsKm; paceHist: PaceHistogramKm }>();
           for (const act of needsBackfill) {
             try {
               const raw = await idbGet<SerializedRawArrays>(`${STREAMS_PREFIX}${act.id}`);
               if (raw) {
                 const decoded = deserializeRawArrays(raw);
                 updates.set(act.id, {
-                  bestEfforts: act.bestEfforts ?? computeBestEffortsFromStreams(decoded),
+                  bestEfforts: !act.bestEffortsCalibrated || !act.bestEfforts
+                    ? computeBestEffortsFromStreams(decoded, act.distanceMeters)
+                    : act.bestEfforts,
+                  bestEffortsCalibrated: true,
                   paceBuckets: act.paceBuckets ?? computePaceBucketsFromStreams(decoded),
                   paceHist: act.paceHist ?? computePaceHistogramFromStreams(decoded),
                 });
@@ -286,19 +302,23 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       if (rawArrays && hasStreams) {
         await idbSet(`${STREAMS_PREFIX}${meta.id}`, serializeRawArrays(rawArrays)).catch(() => {});
         if (meta.sport === 'run' || meta.sport === 'trail_run') {
-          if (!bestEfforts) bestEfforts = computeBestEffortsFromStreams(rawArrays);
+          if (!bestEfforts) bestEfforts = computeBestEffortsFromStreams(rawArrays, meta.distanceMeters);
           if (!paceBuckets) paceBuckets = computePaceBucketsFromStreams(rawArrays);
           if (!paceHist) paceHist = computePaceHistogramFromStreams(rawArrays);
         }
       }
-      storedToAdd.push({ ...meta, hasFullStreams: hasStreams, bestEfforts, paceBuckets, paceHist });
+      storedToAdd.push({
+        ...meta,
+        hasFullStreams: hasStreams,
+        bestEfforts,
+        ...(bestEfforts ? { bestEffortsCalibrated: true } : {}),
+        paceBuckets,
+        paceHist,
+      });
     }
 
     const next = sortNewestFirst([...storedToAdd, ...existing]);
-    set({
-      activities: next,
-      ...(get().statsTimeframeExplicit ? {} : { statsTimeframe: pickDefaultStatsTimeframe(next) }),
-    });
+    set({ activities: next });
     await idbSet(ACTIVITIES_KEY, next).catch(() => {});
     if (storedToAdd.length > 0) {
       prefetchActivitiesInBackground(storedToAdd);
@@ -323,9 +343,9 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       const fetched = await fetchStravaActivityStreams(act.externalId, act.name, act.startTime);
       await idbSet(`${STREAMS_PREFIX}${id}`, serializeRawArrays(fetched)).catch(() => {});
       const bestEfforts = (act.sport === 'run' || act.sport === 'trail_run')
-        ? computeBestEffortsFromStreams(fetched)
+        ? computeBestEffortsFromStreams(fetched, act.distanceMeters)
         : act.bestEfforts;
-      const next = get().activities.map(a => (a.id === id ? { ...a, hasFullStreams: true, bestEfforts } : a));
+      const next = get().activities.map(a => (a.id === id ? { ...a, hasFullStreams: true, bestEfforts, bestEffortsCalibrated: Boolean(bestEfforts) } : a));
       set({ activities: next });
       await idbSet(ACTIVITIES_KEY, next).catch(() => {});
       return fetched;
@@ -335,9 +355,9 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
         const { rawArrays, thumbnailPoints } = await fetchGarminPersonalActivityStreams(act.externalId, act.name);
         await idbSet(`${STREAMS_PREFIX}${id}`, serializeRawArrays(rawArrays)).catch(() => {});
         const bestEfforts = (act.sport === 'run' || act.sport === 'trail_run')
-          ? computeBestEffortsFromStreams(rawArrays)
+          ? computeBestEffortsFromStreams(rawArrays, act.distanceMeters)
           : act.bestEfforts;
-        const updatedAct = { ...act, hasFullStreams: true, thumbnailPoints, bestEfforts };
+        const updatedAct = { ...act, hasFullStreams: true, thumbnailPoints, bestEfforts, bestEffortsCalibrated: Boolean(bestEfforts) };
         const next = get().activities.map(a => (a.id === id ? updatedAct : a));
         set({ activities: next });
         await idbSet(ACTIVITIES_KEY, next).catch(() => {});
@@ -409,7 +429,16 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
         lastSyncAt: Date.now(),
         activityCount: samsungCount,
       });
+      set({ samsungSyncAlert: 'none' });
       return { added: totalAdded, skipped: totalSkipped };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('asleep in the background')) {
+        set({ samsungSyncAlert: 'asleep' });
+      } else if (msg.includes('needs an update')) {
+        set({ samsungSyncAlert: 'outdated' });
+      }
+      throw err;
     } finally {
       set({ syncingSamsungSdk: false });
     }
@@ -453,6 +482,7 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   },
 
   dismissGarminKeyAlert: () => set({ garminKeyAlert: 'none' }),
+  dismissSamsungSyncAlert: () => set({ samsungSyncAlert: 'none' }),
 
   renameActivity: async (id, name) => {
     const trimmed = name.trim();
@@ -606,6 +636,11 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
   },
 
   setStatsTimeframe: (tf) => {
+    try {
+      localStorage.setItem(STATS_TIMEFRAME_KEY, tf);
+    } catch {
+      // ignore storage errors
+    }
     set({ statsTimeframe: tf, statsTimeframeExplicit: true });
   },
 

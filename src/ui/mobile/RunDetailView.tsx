@@ -4,6 +4,7 @@ import { computeActivityPrBadges } from '../../core/activity/stats';
 import { computeCardiacDrift, computeDetailedSplits } from '../../core/activity/splits';
 import { computeRunHealth } from '../../core/activity/trainingLoad';
 import { computeZoneBreakdown } from '../../core/activity/zones';
+import { exportAndSaveRun, RUN_EXPORT_SPECS, type RunExportFormat } from '../../core/activity/exporters';
 import type { RawArrays } from '../../core/track/pipeline';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useStore } from '../../state/store';
@@ -18,6 +19,7 @@ import {
   speedUnit,
 } from '../../core/util/units';
 import { useBackHandler } from './backHandler';
+import { BottomSheet } from './BottomSheet';
 import { InteractiveRouteMap } from './InteractiveRouteMap';
 import { RunCardSheet } from './RunCardSheet';
 
@@ -129,6 +131,8 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(activity.name);
   const [shareCardOpen, setShareCardOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<RunExportFormat | null>(null);
 
   useEffect(() => {
     setEditText(activity.name);
@@ -274,7 +278,7 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
                 type="button"
                 className="m-btn-outline"
                 data-testid="run-detail-share-card-btn"
-                style={{ width: 'auto', flexShrink: 0, padding: '0 14px', height: 44 }}
+                style={{ width: 'auto', flexShrink: 0, padding: '0 12px', height: 44 }}
                 onClick={() => setShareCardOpen(true)}
               >
                 <span>Share</span>
@@ -284,6 +288,21 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
                   <circle cx="18" cy="19" r="3" />
                   <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
                   <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="m-btn-outline"
+                data-testid="run-detail-export-btn"
+                aria-label="Export run file"
+                title="Export FIT / GPX / TCX"
+                style={{ width: 44, flexShrink: 0, padding: 0, height: 44, justifyContent: 'center' }}
+                onClick={() => setExportOpen(true)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
               </button>
             </div>
@@ -593,6 +612,74 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
           onToast={msg => onToast?.(msg)}
         />
       )}
+
+      <BottomSheet
+        open={exportOpen}
+        onClose={() => !exportingFormat && setExportOpen(false)}
+        testId="run-export-sheet"
+      >
+        <b style={{ fontSize: 16 }}>Export Run File</b>
+        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.45, margin: 0 }}>
+          Save this activity&apos;s GPS, elevation &amp; heart rate track to <b>Downloads/StrideLens</b> for Garmin, Strava, or backup.
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {RUN_EXPORT_SPECS.map(spec => {
+            const busy = exportingFormat === spec.format;
+            return (
+              <button
+                key={spec.format}
+                type="button"
+                className="m-btn-outline"
+                data-testid={`export-run-${spec.format}-btn`}
+                disabled={Boolean(exportingFormat)}
+                style={{
+                  height: 'auto',
+                  padding: '11px 14px',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  textAlign: 'left',
+                  gap: 10,
+                }}
+                onClick={async () => {
+                  setExportingFormat(spec.format);
+                  try {
+                    const raw = streams ?? await loadActivityStreams(activity.id);
+                    if (!raw || raw.lat.length < 2) {
+                      onToast?.('No GPS stream available to export for this run.');
+                      return;
+                    }
+                    const res = await exportAndSaveRun(activity, raw, spec.format);
+                    setExportOpen(false);
+                    onToast?.(res.path ? `Saved to ${res.path}` : `Downloaded ${res.fileName}`);
+                  } catch (err) {
+                    onToast?.(err instanceof Error ? err.message : `Failed to export ${spec.format.toUpperCase()}`);
+                  } finally {
+                    setExportingFormat(null);
+                  }
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <b style={{ fontSize: 14, display: 'block' }}>{spec.label}</b>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', display: 'block', marginTop: 2 }}>
+                    {spec.description}
+                  </span>
+                </div>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', flexShrink: 0 }}>
+                  {busy ? 'Saving…' : 'Save'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="m-btn-ghost"
+          disabled={Boolean(exportingFormat)}
+          onClick={() => setExportOpen(false)}
+        >
+          Cancel
+        </button>
+      </BottomSheet>
     </>
   );
 }

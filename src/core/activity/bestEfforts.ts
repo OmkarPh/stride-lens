@@ -36,8 +36,13 @@ const MIN_PLAUSIBLE_PACE_SEC_PER_KM = 135;
 /**
  * Scans a run's GPS + timestamp stream using a linear-interpolated O(N) sliding window
  * to find the fastest continuous elapsed-time segment for each standard distance (Strava Best Efforts style).
+ * When `knownDistanceMeters` is supplied and within ±15% of raw GPS distance, cumulative distances
+ * are proportionally calibrated to match the watch/provider distance so GPS zigzag doesn't inflate PRs.
  */
-export function computeBestEffortsFromStreams(raw: RawArrays): BestEffortsMap {
+export function computeBestEffortsFromStreams(
+  raw: RawArrays,
+  knownDistanceMeters?: number,
+): BestEffortsMap {
   const n = Math.min(raw.lat.length, raw.lon.length, raw.time.length);
   if (n < 2) return {};
 
@@ -71,6 +76,19 @@ export function computeBestEffortsFromStreams(raw: RawArrays): BestEffortsMap {
   }
 
   if (validCount < 2) return {};
+  const rawTotal = cumDist[validCount - 1];
+  if (
+    knownDistanceMeters &&
+    Number.isFinite(knownDistanceMeters) &&
+    knownDistanceMeters > 0 &&
+    rawTotal > 0 &&
+    Math.abs(rawTotal - knownDistanceMeters) / knownDistanceMeters <= 0.15
+  ) {
+    const scale = knownDistanceMeters / rawTotal;
+    for (let k = 1; k < validCount; k++) {
+      cumDist[k] *= scale;
+    }
+  }
   const totalDist = cumDist[validCount - 1];
   const result: BestEffortsMap = {};
 
