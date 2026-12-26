@@ -2184,6 +2184,102 @@
   color: #fff;
 }
 
+@keyframes mSpin {
+  to { transform: rotate(360deg); }
+}
+
+.m-processing-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: mSheetBackdropIn 0.16s ease-out;
+}
+
+.m-processing-card {
+  width: 100%;
+  max-width: 320px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+}
+
+.m-spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 90, 31, 0.22);
+  border-top-color: var(--accent);
+  animation: mSpin 0.8s linear infinite;
+}
+
+.m-samsung-split-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.m-samsung-split-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.m-samsung-split-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.m-samsung-split-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.m-samsung-split-btn.primary {
+  background: rgba(255, 90, 31, 0.14);
+  border-color: rgba(255, 90, 31, 0.55);
+  color: var(--accent);
+}
+
+.m-samsung-split-btn small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.m-samsung-split-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* Desktop / wide-screen web layout */
 @media (min-width: 769px) {
   body {

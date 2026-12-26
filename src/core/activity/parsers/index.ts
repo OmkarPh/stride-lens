@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import type { ParsedActivityCandidate } from '../types';
 import { parseFitBuffer } from './fitParser';
 import { parseGpxCandidate } from './gpxImport';
-import { parseSamsungHealthZip } from './samsungZip';
+import { parseSamsungHealthEntries, parseSamsungHealthZip, type SamsungExportEntry } from './samsungZip';
 
 export interface ImportParseResult {
   fileName: string;
@@ -94,4 +94,35 @@ export async function parseUploadedFile(file: File): Promise<ImportParseResult> 
   }
 
   throw new Error('Unsupported file format. Please select a .gpx, .fit, or .zip file.');
+}
+
+/**
+ * Parse an uncompressed Samsung Health export folder (from Android SAF or Web webkitdirectory).
+ */
+export async function parseSamsungFolderEntries(
+  folderName: string,
+  entries: SamsungExportEntry[],
+): Promise<ImportParseResult> {
+  const candidates = await parseSamsungHealthEntries(entries);
+  return {
+    fileName: folderName || 'Samsung Health Export',
+    kind: 'multi_archive',
+    candidates,
+  };
+}
+
+/**
+ * Parse a browser FileList from `<input type="file" webkitdirectory />` for Samsung Health folders.
+ */
+export async function parseSamsungFolderFileList(fileList: FileList): Promise<ImportParseResult> {
+  const files = Array.from(fileList);
+  const firstRel = (files[0] as File & { webkitRelativePath?: string })?.webkitRelativePath || '';
+  const folderName = firstRel.split('/')[0] || 'Samsung Health Export';
+  const entries: SamsungExportEntry[] = files
+    .filter(f => /\.(csv|json)$/i.test(f.name))
+    .map(f => ({
+      name: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name,
+      readText: () => f.text(),
+    }));
+  return parseSamsungFolderEntries(folderName, entries);
 }

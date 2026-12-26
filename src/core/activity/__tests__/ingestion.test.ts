@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { computeDedupHash, downsampleForThumbnail, geohash6, haversineMeters, isDuplicateActivity, markDuplicates } from '../dedup';
 import { parseFitBuffer } from '../parsers/fitParser';
-import { parseSamsungHealthZip } from '../parsers/samsungZip';
+import { parseSamsungHealthEntries, parseSamsungHealthZip } from '../parsers/samsungZip';
 import type { ParsedActivityCandidate } from '../types';
 
 const GARMIN_ZIP = '/Users/omkar/Downloads/kalyan-halfmarathon.zip';
@@ -118,5 +118,38 @@ describe('Real-world Garmin FIT & Samsung Health ZIP parsers', () => {
     expect(first.distanceMeters).toBeGreaterThan(100);
     expect(first.thumbnailPoints.length).toBeGreaterThan(2);
     expect(first.rawArrays?.lon.length).toBeGreaterThan(10);
+  });
+
+  it('parses uncompressed Samsung Health folder entries (CSV + JSON)', async () => {
+    const csv = [
+      'com.samsung.shealth.exercise,7014003,18',
+      'com.samsung.health.exercise.datauuid,com.samsung.health.exercise.start_time,com.samsung.health.exercise.duration,com.samsung.health.exercise.distance,com.samsung.health.exercise.exercise_type,com.samsung.health.exercise.location_data,com.samsung.health.exercise.live_data,title',
+      'uuid-folder-1,2026-12-20 07:00:00.000,1800000,5000,1002,uuid-folder-1.location_data.json,uuid-folder-1.live_data.json,Morning Folder Run',
+    ].join('\n');
+
+    const locJson = JSON.stringify([
+      { latitude: 19.076, longitude: 72.8777, altitude: 14, start_time: 1797750000000 },
+      { latitude: 19.077, longitude: 72.8787, altitude: 16, start_time: 1797750010000 },
+      { latitude: 19.078, longitude: 72.8797, altitude: 18, start_time: 1797750020000 },
+    ]);
+
+    const liveJson = JSON.stringify([
+      { start_time: 1797750000000, heart_rate: 145 },
+      { start_time: 1797750010000, heart_rate: 150 },
+      { start_time: 1797750020000, heart_rate: 155 },
+    ]);
+
+    const activities = await parseSamsungHealthEntries([
+      { name: 'com.samsung.shealth.exercise.20261220.csv', readText: async () => csv },
+      { name: 'jsons/com.samsung.shealth.exercise/uuid-folder-1.location_data.json', readText: async () => locJson },
+      { name: 'jsons/com.samsung.shealth.exercise/uuid-folder-1.live_data.json', readText: async () => liveJson },
+    ]);
+
+    expect(activities).toHaveLength(1);
+    expect(activities[0].name).toBe('Morning Folder Run');
+    expect(activities[0].source).toBe('samsung');
+    expect(activities[0].distanceMeters).toBe(5000);
+    expect(activities[0].avgHeartRate).toBe(150);
+    expect(activities[0].rawArrays?.lat.length).toBe(3);
   });
 });

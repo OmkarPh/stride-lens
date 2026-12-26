@@ -82,16 +82,20 @@ function matchHeartRate(locTimes: Float64Array, live: SamsungLivePoint[]): Float
   return hr;
 }
 
-/** Parse a Samsung Health personal data export ZIP archive into ParsedActivityCandidate[]. */
-export async function parseSamsungHealthZip(zip: JSZip): Promise<ParsedActivityCandidate[]> {
-  const entries = Object.values(zip.files).filter(f => !f.dir);
+export interface SamsungExportEntry {
+  name: string;
+  readText: () => Promise<string>;
+}
+
+/** Parse a Samsung Health personal data export (ZIP or folder entries) into ParsedActivityCandidate[]. */
+export async function parseSamsungHealthEntries(entries: SamsungExportEntry[]): Promise<ParsedActivityCandidate[]> {
   const exerciseCsvFile = entries.find(f => /shealth\.exercise\.\d+\.csv$/i.test(f.name) || /health\.exercise\.\d+\.csv$/i.test(f.name));
   if (!exerciseCsvFile) {
-    throw new Error('Could not find Samsung Health exercise CSV inside this ZIP.');
+    throw new Error('Could not find Samsung Health exercise CSV inside this export.');
   }
 
   // Index JSON files by basename for O(1) lookup
-  const jsonByName = new Map<string, JSZip.JSZipObject>();
+  const jsonByName = new Map<string, SamsungExportEntry>();
   for (const f of entries) {
     if (f.name.endsWith('.json')) {
       const base = f.name.split('/').pop();
@@ -99,7 +103,7 @@ export async function parseSamsungHealthZip(zip: JSZip): Promise<ParsedActivityC
     }
   }
 
-  const csvText = await exerciseCsvFile.async('string');
+  const csvText = await exerciseCsvFile.readText();
   const rawLines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim().length > 0);
   if (rawLines.length < 2) return [];
 
@@ -136,7 +140,7 @@ export async function parseSamsungHealthZip(zip: JSZip): Promise<ParsedActivityC
 
     let locPoints: SamsungLocPoint[];
     try {
-      locPoints = JSON.parse(await locObj.async('string'));
+      locPoints = JSON.parse(await locObj.readText());
     } catch {
       continue;
     }
@@ -168,7 +172,7 @@ export async function parseSamsungHealthZip(zip: JSZip): Promise<ParsedActivityC
     const liveFileName = idxLive !== -1 ? row[idxLive]?.trim() : '';
     if (liveFileName && jsonByName.has(liveFileName)) {
       try {
-        const liveData: SamsungLivePoint[] = JSON.parse(await jsonByName.get(liveFileName)!.async('string'));
+        const liveData: SamsungLivePoint[] = JSON.parse(await jsonByName.get(liveFileName)!.readText());
         if (Array.isArray(liveData)) hr = matchHeartRate(time, liveData);
       } catch { /* ignore malformed live_data */ }
     }
@@ -201,4 +205,15 @@ export async function parseSamsungHealthZip(zip: JSZip): Promise<ParsedActivityC
   }
 
   return candidates;
+}
+
+/** Parse a Samsung Health personal data export ZIP archive into ParsedActivityCandidate[]. */
+export async function parseSamsungHealthZip(zip: JSZip): Promise<ParsedActivityCandidate[]> {
+  const entries: SamsungExportEntry[] = Object.values(zip.files)
+    .filter(f => !f.dir)
+    .map(f => ({
+      name: f.name,
+      readText: () => f.async('string'),
+    }));
+  return parseSamsungHealthEntries(entries);
 }

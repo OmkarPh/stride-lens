@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { markDuplicates } from '../../core/activity/dedup';
-import { parseUploadedFile } from '../../core/activity/parsers';
+import { parseSamsungFolderEntries, parseSamsungFolderFileList, parseUploadedFile, type ImportParseResult } from '../../core/activity/parsers';
+import { isNativeFolderPickerAvailable, pickSamsungFolderNative } from '../../core/activity/parsers/folderPicker';
 import type { ParsedActivityCandidate } from '../../core/activity/types';
 import { useActivitiesStore } from '../../state/activitiesStore';
 import { useAuthStore } from '../../state/authStore';
@@ -26,6 +28,7 @@ function fmtDur(sec: number): string {
 
 export function UploadTab({ onNavigate, onToast }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const existing = useActivitiesStore(s => s.activities);
   const addActivities = useActivitiesStore(s => s.addActivities);
   const setActiveActivityId = useActivitiesStore(s => s.setActiveActivityId);
@@ -33,6 +36,7 @@ export function UploadTab({ onNavigate, onToast }: Props) {
   const units = useStore(s => s.layout.units);
 
   const [parsing, setParsing] = useState(false);
+  const [parsingLabel, setParsingLabel] = useState('Parsing workout file...');
   const [error, setError] = useState<string | null>(null);
 
   // Multi-run archive dedup state
@@ -47,28 +51,70 @@ export function UploadTab({ onNavigate, onToast }: Props) {
   const triggerPicker = (accept: string) => {
     setError(null);
     if (!inputRef.current) return;
-    inputRef.current.accept = accept;
+    // Android's SAF file chooser filters strictly by MIME type and often greys out .zip/.fit/.gpx
+    // depending on the document provider (Downloads vs Drive vs My Files).
+    inputRef.current.accept = Capacitor.isNativePlatform() ? '*/*' : accept;
     inputRef.current.value = '';
     inputRef.current.click();
   };
 
+  const applyParseResult = (result: ImportParseResult) => {
+    const checked = markDuplicates(result.candidates, existing);
+    if (result.kind === 'multi_archive') {
+      setArchiveName(result.fileName);
+      setArchiveItems(checked);
+      setSelectedIds(new Set(checked.filter(c => !c.isDuplicate).map(c => c.id)));
+    } else if (checked.length > 0) {
+      setSingleCandidate(checked[0]);
+    }
+  };
+
   const handleFileChange = async (file: File | undefined) => {
     if (!file) return;
+    const isZip = file.name.toLowerCase().endsWith('.zip');
+    setParsingLabel(isZip ? `Extracting & parsing ${file.name}...` : `Parsing ${file.name}...`);
     setParsing(true);
     setError(null);
     try {
-      const result = await parseUploadedFile(file);
-      const checked = markDuplicates(result.candidates, existing);
-
-      if (result.kind === 'multi_archive') {
-        setArchiveName(result.fileName);
-        setArchiveItems(checked);
-        setSelectedIds(new Set(checked.filter(c => !c.isDuplicate).map(c => c.id)));
-      } else if (checked.length > 0) {
-        setSingleCandidate(checked[0]);
-      }
+      applyParseResult(await parseUploadedFile(file));
     } catch (e) {
       setError((e as Error).message || 'Could not parse this file.');
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const handleSamsungFolderPick = async () => {
+    setError(null);
+    if (isNativeFolderPickerAvailable()) {
+      setParsingLabel('Reading Samsung Health folder...');
+      setParsing(true);
+      try {
+        const picked = await pickSamsungFolderNative();
+        if (picked.cancelled) return;
+        setParsingLabel(`Parsing runs from ${picked.folderName}...`);
+        applyParseResult(await parseSamsungFolderEntries(picked.folderName, picked.entries));
+      } catch (e) {
+        setError((e as Error).message || 'Could not read Samsung Health folder.');
+      } finally {
+        setParsing(false);
+      }
+      return;
+    }
+    if (!folderInputRef.current) return;
+    folderInputRef.current.value = '';
+    folderInputRef.current.click();
+  };
+
+  const handleFolderInputChange = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setParsingLabel('Parsing Samsung Health folder...');
+    setParsing(true);
+    setError(null);
+    try {
+      applyParseResult(await parseSamsungFolderFileList(files));
+    } catch (e) {
+      setError((e as Error).message || 'Could not parse Samsung Health folder.');
     } finally {
       setParsing(false);
     }
@@ -147,6 +193,16 @@ export function UploadTab({ onNavigate, onToast }: Props) {
         style={{ display: 'none' }}
         onChange={e => handleFileChange(e.target.files?.[0])}
       />
+      <input
+        ref={folderInputRef}
+        type="file"
+        data-testid="mobile-folder-input"
+        // @ts-expect-error webkitdirectory is supported in Chromium/Safari/Firefox
+        webkitdirectory=""
+        multiple
+        style={{ display: 'none' }}
+        onChange={e => handleFolderInputChange(e.target.files)}
+      />
 
       <div className="m-scroll">
         <ConnectedProvidersCard
@@ -156,22 +212,38 @@ export function UploadTab({ onNavigate, onToast }: Props) {
         />
 
         <div className="m-settings-title" style={{ marginTop: 4 }}>Manual File Import</div>
-        <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, margin: 0 }}>
-          Select your workout files from phone storage, Downloads, Google Drive, or iCloud. All parsing and deduplication runs locally on your device.
-        </p>
 
-        <button
-          className="m-upload-tile"
-          data-testid="upload-tile-samsung"
-          disabled={parsing}
-          onClick={() => triggerPicker('.zip')}
-        >
-          <div className="m-upload-icon" style={{ color: '#2196F3' }}>📦</div>
-          <div className="m-upload-info">
-            <b>Samsung Health Export ZIP</b>
-            <p>Personal data archive download with full GPS</p>
+        <div className="m-samsung-split-card" data-testid="upload-tile-samsung">
+          <div className="m-samsung-split-header">
+            <div className="m-upload-icon" style={{ color: '#2196F3' }}>🏃</div>
+            <div className="m-upload-info">
+              <b>Samsung Health Export</b>
+              <p>Samsung Health → Settings → Download personal data</p>
+            </div>
           </div>
-        </button>
+          <div className="m-samsung-split-actions">
+            <button
+              type="button"
+              className="m-samsung-split-btn"
+              data-testid="upload-samsung-folder-btn"
+              disabled={parsing}
+              onClick={() => void handleSamsungFolderPick()}
+            >
+              <span>📁 Pick Folder</span>
+              <small>Download/Samsung Health</small>
+            </button>
+            <button
+              type="button"
+              className="m-samsung-split-btn"
+              data-testid="upload-samsung-zip-btn"
+              disabled={parsing}
+              onClick={() => triggerPicker('.zip')}
+            >
+              <span>📦 Pick .ZIP</span>
+              <small>Compressed archive</small>
+            </button>
+          </div>
+        </div>
 
         <button
           className="m-upload-tile"
@@ -190,22 +262,13 @@ export function UploadTab({ onNavigate, onToast }: Props) {
           className="m-upload-tile"
           data-testid="upload-tile-gpx"
           disabled={parsing}
-          onClick={() => triggerPicker('.gpx')}
+          onClick={() => triggerPicker('.gpx,.fit,.zip')}
         >
           <div className="m-upload-icon" style={{ color: '#ff5a1f' }}>🗺️</div>
           <div className="m-upload-info">
-            <b>Standard GPX Track</b>
-            <p>Direct upload with instant Flyover or Timeline launch</p>
+            <b>GPX, FIT or ZIP File</b>
+            <p>Browse any supported file (.gpx, .fit, .zip) for instant import</p>
           </div>
-        </button>
-
-        <button
-          className="m-btn-outline"
-          disabled={parsing}
-          onClick={() => triggerPicker('.gpx,.fit,.zip')}
-        >
-          <span>📂</span>
-          <span>{parsing ? 'Parsing file...' : 'Browse Any Supported File (.gpx, .fit, .zip)'}</span>
         </button>
 
         {error && (
@@ -386,6 +449,21 @@ export function UploadTab({ onNavigate, onToast }: Props) {
           </>
         )}
       </BottomSheet>
+
+      {parsing && (
+        <div className="m-processing-backdrop" role="dialog" aria-modal="true" aria-label="Importing workouts">
+          <div className="m-processing-card">
+            <div className="m-spinner" aria-hidden="true" />
+            <b style={{ fontSize: 15 }}>Importing Workouts</b>
+            <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0, lineHeight: 1.45 }}>
+              {parsingLabel}
+            </p>
+            <span style={{ fontSize: 11, color: 'var(--muted)', opacity: 0.8 }}>
+              All parsing runs locally on your device
+            </span>
+          </div>
+        </div>
+      )}
     </>
   );
 }

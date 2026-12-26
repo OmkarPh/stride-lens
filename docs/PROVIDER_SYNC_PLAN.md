@@ -122,3 +122,30 @@ Strava's `POST https://www.strava.com/oauth/token` requires `client_secret` for 
    - Complete client + `worker/strava-auth/` proxy implemented; hidden in UI because Strava requires a paid Strava subscription on the developer account.
 3. **Android Health Connect — Implemented (`SHOW_EXTRA_PROVIDERS = false`):**
    - `HealthConnectPlugin.kt` + `src/core/sync/healthConnect.ts` implemented; hidden in UI because Samsung Health does not backfill history or write `ExerciseRoute` GPS tracks to Health Connect.
+
+---
+
+## 4. Provider Policy Constraints & Strategy (2026 Notes)
+
+### Strava API v3 (Standard Tier)
+- **Developer Paid Subscription Required:** The Strava account owning the API application **must** have an active paid Strava subscription (exempt only if approved for the 10,000+ athlete Extended Access Tier). End users connecting to Stride Lens can still use **free** Strava accounts.
+- **Athlete Limits:** Starts at 1 athlete; self-serve upgrade up to **10 athletes** in the API dashboard; formal Strava review required for >10 athletes (up to 9,999 in Standard Tier).
+- **No AI / LLM Usage:** Strava's API Agreement prohibits feeding Strava API data into AI/LLM models or pipelines.
+  - *Compliant handling:* If Strava sync is enabled in the future, exclude `source === 'strava'` activities from the MCP server responses (`worker/mcp/`), while still rendering 3D flyovers, splits, GAP, HR zones, and PRs locally in the app.
+- **7-Day Caching Cap:** Strava API data may not be cached/stored long-term beyond 7 days (keep Strava-synced runs device-local or TTL-limited in Cloud Sync).
+- **User-Owned Exports Exempt:** `.fit` / `.gpx` files manually exported by the user (e.g., from Strava "Export Original" or their watch) are user-owned files and have no Strava API restrictions.
+
+### Samsung Health
+- **Play Store Builds (`VITE_DISABLE_SAMSUNG_HEALTH=true`):** Direct Samsung Health Data SDK is disabled in Play Store `.aab` bundles (`npm run android:bundle`) until Samsung Health Partner SDK approval is granted.
+- **APK / Dev Builds:** Direct SDK remains enabled in APK builds (`npm run android:apk`) for Samsung Health Developer Mode testing.
+- **Universal Workaround (Folder + `.zip` Import):**
+  - **Android:** `FolderPickerPlugin.kt` uses `Intent.ACTION_OPEN_DOCUMENT_TREE` (zero extra Play Store storage permissions) with `EXTRA_INITIAL_URI` defaulting to `primary:Download/Samsung Health`. Note: `ACTION_OPEN_DOCUMENT_TREE` only selects folders; `.zip` files must use the standard file picker (`<input type="file">` with `*/*` on native Android so `.zip`/`.fit`/`.gpx` aren't greyed out by strict MIME filtering).
+  - **Desktop Web:** `<input type="file" webkitdirectory multiple />` works across Chrome, Edge, Safari macOS, and Firefox (browsers do not allow specifying a default local path).
+  - **iOS (Web & Future Native App):** iOS WebKit does **not** support `webkitdirectory` folder picking in the browser (use `.zip` on iOS web). When shipping a native iOS Capacitor app in the future, implement `UIDocumentPickerViewController(forOpeningContentTypes: [.folder])` in `FolderPickerPlugin.swift` (or keep `.zip` as primary on iOS since Samsung Health is Android-only).
+
+### Brand & Trademark Guidelines (Play Store / App Store)
+- **Samsung Health & Garmin Logos:** Do **not** bundle official trademarked Samsung Health or Garmin Connect logos/badges until official partner SDK/API approval is granted (to avoid Google Play Trademark/Impersonation rejections and comply with Garmin's Developer Brand Guidelines). Use plain text brand names (`"Samsung Health"`, `"Garmin"`) and generic icons until approved.
+
+### Garmin Connect
+- **Live Today:** Garmin Personal API Key (`garminPersonal.ts`) works immediately for all users on both Android and Web with no AI/MCP restrictions.
+- **Future:** Apply for Garmin Business Starter OAuth2 + Webhook API once user base grows, so users don't need to generate Personal API keys manually.
