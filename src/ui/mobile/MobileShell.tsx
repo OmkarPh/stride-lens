@@ -16,6 +16,9 @@ import { AuthSheet } from './AuthSheet';
 import { dispatchTopBackHandler, useBackHandler } from './backHandler';
 import { BottomSheet } from './BottomSheet';
 import { FlyoverTab } from './FlyoverTab';
+import { RecordRunView } from './RecordRunView';
+import { getActiveMovingSec, useRecordingStore } from '../../state/recordingStore';
+import { distUnit, formatDistanceValue, formatPaceFromSecPerKm, paceUnit } from '../../core/util/units';
 import { SettingsTab } from './SettingsTab';
 import { SplashOverlay } from './SplashOverlay';
 import { StatsTab } from './StatsTab';
@@ -96,7 +99,71 @@ export function MobileShell() {
     restoreActivities();
     restoreVideos();
     void useAuthStore.getState().hydrate();
+    void useRecordingStore.getState().restoreActiveRun();
   }, [restoreActivities, restoreVideos]);
+
+  // Global Strava-style Radial Glow Wave ripple on buttons & action tiles
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const SELECTOR = [
+      '.m-btn-primary',
+      '.m-btn-outline',
+      '.m-btn-flyover-sm',
+      '.m-pill-btn',
+      '.m-chip',
+      '.m-btn-connect',
+      '.m-sample-pill',
+      '.m-upload-tile',
+      '.m-samsung-split-btn',
+      '.m-record-sport-tile',
+      '.m-record-finish-btn',
+      '.m-record-chip',
+      '.m-record-icon-btn',
+      '.m-live-banner',
+      '.m-record-fab',
+    ].join(',');
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest(SELECTOR) as HTMLElement | null;
+      if (!target || (target as HTMLButtonElement).disabled || target.getAttribute('aria-disabled') === 'true') {
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height, 44);
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      const wave = document.createElement('span');
+      wave.className = 'm-ripple-wave';
+      wave.style.width = `${size}px`;
+      wave.style.height = `${size}px`;
+      wave.style.left = `${x}px`;
+      wave.style.top = `${y}px`;
+      target.appendChild(wave);
+
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        target.removeEventListener('pointerup', release);
+        target.removeEventListener('pointerleave', release);
+        target.removeEventListener('pointercancel', release);
+        window.setTimeout(() => {
+          wave.style.opacity = '0';
+          window.setTimeout(() => wave.remove(), 300);
+        }, 200);
+      };
+      target.addEventListener('pointerup', release);
+      target.addEventListener('pointerleave', release);
+      target.addEventListener('pointercancel', release);
+      window.setTimeout(release, 1200);
+    };
+
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -298,6 +365,8 @@ export function MobileShell() {
         </TabErrorBoundary>
       </main>
 
+      <LiveRecordingBanner />
+
       <nav className="m-bottom-nav" aria-label="Main navigation">
         <button
           className={`m-nav-item ${tab === 'timeline' ? 'active' : ''}`}
@@ -391,6 +460,135 @@ export function MobileShell() {
         onToast={showToast}
         onOpenCloudSync={() => setTab('settings')}
       />
+
+      <RecordRunView
+        onGenerateFlyover={handleGenerateFlyover}
+        onToast={showToast}
+      />
+    </div>
+  );
+}
+
+function buildSparklinePath(points: Array<{ lat: number; lon: number }>): { d: string; lastX: number; lastY: number } | null {
+  if (points.length < 2) return null;
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const p of points) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lon < minLon) minLon = p.lon;
+    if (p.lon > maxLon) maxLon = p.lon;
+  }
+  const spanLon = Math.max(1e-5, maxLon - minLon);
+  const spanLat = Math.max(1e-5, maxLat - minLat);
+  const pad = 5;
+  const w = 52 - pad * 2;
+  const h = 36 - pad * 2;
+  const step = Math.max(1, Math.floor(points.length / 32));
+  const coords: string[] = [];
+  let lastX = pad;
+  let lastY = pad + h / 2;
+  for (let i = 0; i < points.length; i += step) {
+    const p = points[i];
+    const x = +(pad + ((p.lon - minLon) / spanLon) * w).toFixed(1);
+    const y = +(pad + (1 - (p.lat - minLat) / spanLat) * h).toFixed(1);
+    coords.push(`${i === 0 ? 'M' : 'L'}${x} ${y}`);
+    lastX = x;
+    lastY = y;
+  }
+  const tail = points[points.length - 1];
+  lastX = +(pad + ((tail.lon - minLon) / spanLon) * w).toFixed(1);
+  lastY = +(pad + (1 - (tail.lat - minLat) / spanLat) * h).toFixed(1);
+  coords.push(`L${lastX} ${lastY}`);
+  return { d: coords.join(' '), lastX, lastY };
+}
+
+function LiveRecordingBanner() {
+  const isOpen = useRecordingStore(s => s.isOpen);
+  const status = useRecordingStore(s => s.status);
+  const sport = useRecordingStore(s => s.sport);
+  const startTime = useRecordingStore(s => s.startTime);
+  const pausedAccumulatedMs = useRecordingStore(s => s.pausedAccumulatedMs);
+  const lastPauseAt = useRecordingStore(s => s.lastPauseAt);
+  const distanceMeters = useRecordingStore(s => s.distanceMeters);
+  const points = useRecordingStore(s => s.points);
+  const openRecorder = useRecordingStore(s => s.openRecorder);
+  const units = useStore(s => s.layout.units);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  const visible = !isOpen && (status === 'recording' || status === 'paused');
+
+  useEffect(() => {
+    if (!visible) return;
+    const update = () => setElapsedSec(getActiveMovingSec({ status, startTime, pausedAccumulatedMs, lastPauseAt }));
+    update();
+    if (status !== 'recording') return;
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, [visible, status, startTime, pausedAccumulatedMs, lastPauseAt]);
+
+  if (!visible) return null;
+
+  const h = Math.floor(elapsedSec / 3600);
+  const m = Math.floor((elapsedSec % 3600) / 60);
+  const s = elapsedSec % 60;
+  const clock = h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+    : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  const avgPace = distanceMeters > 30 && elapsedSec > 0 ? Math.round(elapsedSec / (distanceMeters / 1000)) : 0;
+  const sportName = sport === 'trail_run' ? 'Trail' : sport === 'walk' ? 'Walk' : sport === 'hike' ? 'Hike' : 'Run';
+  const spark = buildSparklinePath(points);
+
+  return (
+    <div
+      className={`m-live-banner ${status === 'paused' ? 'paused' : ''}`}
+      role="button"
+      tabIndex={0}
+      data-testid="live-recording-banner"
+      onClick={openRecorder}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRecorder(); } }}
+    >
+      <div className="m-live-banner-top">
+        <div className="m-live-banner-status">
+          <span className="m-live-banner-dot" aria-hidden="true" />
+          <b>{status === 'paused' ? `${sportName.toUpperCase()} PAUSED` : `RECORDING ${sportName.toUpperCase()}`}</b>
+        </div>
+        <span className="m-live-banner-chev" aria-hidden="true">›</span>
+      </div>
+
+      <div className="m-live-banner-bottom">
+        <div className="m-live-banner-metrics">
+          <div className="m-live-banner-metric">
+            <small>Distance</small>
+            <b>{formatDistanceValue(distanceMeters, units, 2)} <span>{distUnit(units)}</span></b>
+          </div>
+          <div className="m-live-banner-metric">
+            <small>Time</small>
+            <b>{clock}</b>
+          </div>
+          <div className="m-live-banner-metric">
+            <small>Avg Pace</small>
+            <b>{avgPace > 0 ? formatPaceFromSecPerKm(avgPace, units) : '--:--'} <span>{paceUnit(units)}</span></b>
+          </div>
+        </div>
+
+        <svg className="m-live-banner-spark" viewBox="0 0 52 36" aria-hidden="true">
+          {spark ? (
+            <>
+              <path
+                d={spark.d}
+                fill="none"
+                stroke={status === 'paused' ? '#f59e0b' : '#FF5A1F'}
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx={spark.lastX} cy={spark.lastY} r="2.8" fill="#3b82f6" />
+            </>
+          ) : (
+            <circle cx="26" cy="18" r="3" fill="#3b82f6" opacity="0.8" />
+          )}
+        </svg>
+      </div>
     </div>
   );
 }

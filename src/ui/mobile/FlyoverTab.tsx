@@ -9,6 +9,7 @@ import { SAMPLES, fetchSample, type Sample } from '../samples';
 import { BottomSheet } from './BottomSheet';
 import { BrandLogoIcon } from './BrandLogoIcon';
 import { HeaderAccountButton } from './HeaderAccountButton';
+import { TrimActivitySheet } from './TrimActivitySheet';
 import type { MobileTab } from './TimelineTab';
 
 interface Props {
@@ -44,10 +45,16 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
   const setLayout = useStore(s => s.setLayout);
   const loadGpx = useStore(s => s.loadGpx);
   const unloadTrack = useStore(s => s.unloadTrack);
+  const flyoverSourceArrays = useStore(s => s.flyoverSourceArrays);
+  const flyoverTrimRange = useStore(s => s.flyoverTrimRange);
+  const trimFlyoverRange = useStore(s => s.trimFlyoverRange);
+  const resetFlyoverTrim = useStore(s => s.resetFlyoverTrim);
   const setActiveActivityId = useActivitiesStore(s => s.setActiveActivityId);
 
   const [sampleOpen, setSampleOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [trimBusy, setTrimBusy] = useState(false);
   const studioScrollRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -221,16 +228,64 @@ export function FlyoverTab({ onNavigate, onOpenExport }: Props) {
           </div>
         </div>
 
-        <div className="m-studio-bar">
+        <div className="m-studio-bar" style={{ display: 'flex', gap: 8 }}>
+          {flyoverSourceArrays && flyoverSourceArrays.lon.length >= 2 && (
+            <button
+              type="button"
+              className={`m-btn-outline${flyoverTrimRange ? ' m-trim-active-btn' : ''}`}
+              data-testid="flyover-trim-btn"
+              style={{ width: 'auto', flexShrink: 0, height: 40, padding: '0 12px', fontSize: 13 }}
+              disabled={!timeline}
+              onClick={() => setTrimOpen(true)}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="6" cy="6" r="3" />
+                <circle cx="6" cy="18" r="3" />
+                <line x1="20" y1="4" x2="8.12" y2="15.88" />
+                <line x1="14.47" y1="14.48" x2="20" y2="20" />
+                <line x1="8.12" y1="8.12" x2="12" y2="12" />
+              </svg>
+              <span>{flyoverTrimRange ? 'Trimmed' : 'Trim'}</span>
+            </button>
+          )}
           <button
             className="m-btn-primary"
-            style={{ width: '100%', height: 40, fontSize: 13 }}
+            style={{ flex: 1, width: 'auto', height: 40, fontSize: 13 }}
             disabled={!timeline}
             onClick={onOpenExport}
           >
             Export MP4 🚀
           </button>
         </div>
+
+        <TrimActivitySheet
+          open={trimOpen}
+          onClose={() => !trimBusy && setTrimOpen(false)}
+          arrays={flyoverSourceArrays}
+          initialRange={flyoverTrimRange}
+          title="Trim Flyover (Temporary)"
+          subtitle="Crop the 3D flyover without modifying your saved run."
+          confirmLabel="Apply to Flyover"
+          busy={trimBusy}
+          onConfirm={async (startIdx, endIdx) => {
+            setTrimBusy(true);
+            try {
+              await trimFlyoverRange(startIdx, endIdx);
+              setTrimOpen(false);
+            } finally {
+              setTrimBusy(false);
+            }
+          }}
+          onReset={flyoverTrimRange ? async () => {
+            setTrimBusy(true);
+            try {
+              await resetFlyoverTrim();
+              setTrimOpen(false);
+            } finally {
+              setTrimBusy(false);
+            }
+          } : undefined}
+        />
 
         <button
           className="m-studio-expand-tab"

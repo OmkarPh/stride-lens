@@ -1,6 +1,6 @@
 # Stride Lens — Build Plan, Status & Roadmap
 
-**Last Updated:** 2026-12-25  
+**Last Updated:** 2026-12-27  
 **Platforms:** Web / PWA (Vite + React + TypeScript), Android (Capacitor 8)  
 **Backend:** Cloudflare Workers + D1 (`worker/stridelens-api` at `https://stridelens-api.stridelens.workers.dev`)
 
@@ -10,13 +10,16 @@
 
 ### A. Activity Ingestion & Provider Sync
 - **Implemented:**
-  - **File Parsers:** `.gpx`, `.fit` (`fit-file-parser`), and Samsung Health GDPR `.zip`/JSON archives.
+  - **File Parsers & Folder Import:** `.gpx`, `.fit` (`fit-file-parser`), and Samsung Health GDPR `.zip` or uncompressed export folders (`parseSamsungHealthEntries` in `samsungZip.ts`, `FolderPickerPlugin.kt` via Android SAF `ACTION_OPEN_DOCUMENT_TREE` defaulting to `primary:Download/Samsung Health`, and `<input webkitdirectory>` on desktop web). `UploadTab.tsx` uses a split **Samsung Health Export** card (**Pick Folder** / **Pick .ZIP**) and a centered **Importing Workouts** progress dialog.
+  - **GPX / FIT Export:** Run Detail **Export** dialog encodes runs back to `.gpx` or binary `.fit` (`src/core/activity/exporters.ts`), saving to `Downloads/StrideLens/` on Android.
   - **Garmin Personal API (`src/core/sync/garminPersonal.ts`):** Activity list + `.fit` stream downloads, API key expiry alerts, weight sync (`/weight-service/weight/range/{start}/{end}`), and configured HR zones sync (`/biometric-service/heartRateZones/v2`). *(Note: Garmin Personal API does not expose `height` or `birthDate`.)*
-  - **Samsung Health Data SDK (`SamsungHealthPlugin.kt`, `src/core/sync/samsungSdk.ts`):** Batched exercise, GPS route, and HR sync, plus `USER_PROFILE` & `BODY_COMPOSITION` (`heightCm`, `weightKg`, `birthDate`).
-  - **Health Connect & Strava (`HealthConnectPlugin.kt`, `healthConnect.ts`, `strava.ts`):** Implemented (including `READ_HEIGHT`/`READ_WEIGHT` and Strava athlete weight), currently hidden behind `SHOW_EXTRA_PROVIDERS = false` in `src/core/sync/featureFlags.ts` (`SHOW_SAMSUNG_HEALTH = true`).
+  - **Samsung Health Data SDK (`SamsungHealthPlugin.kt`, `src/core/sync/samsungSdk.ts`):** Batched exercise, GPS route, and HR sync, plus `USER_PROFILE` & `BODY_COMPOSITION` (`heightCm`, `weightKg`, `birthDate`). Disabled in Play Store `.aab` bundles via `VITE_DISABLE_SAMSUNG_HEALTH=true` while awaiting Samsung Partner approval.
+  - **Strava (`src/core/sync/strava.ts`):** OAuth + Cloudflare Worker proxy implemented behind `SHOW_EXTRA_PROVIDERS = false` in `src/core/sync/featureFlags.ts` (hidden because Strava Standard Tier requires a paid developer subscription and restricts AI/LLM usage).
+  - **Health Connect:** Removed from v1 builds (code and `android.permission.health.READ_*` manifest permissions stripped so Play Store `.aab` bundles require no Health Connect declaration).
   - **Automatic Provider & Cloud Sync (`src/ui/mobile/MobileShell.tsx`):** Incremental provider sync runs on app open (>5 min), every >10 min while visible, and on tab/app resume.
 - **Pending / Enhancements:**
-  - Enable `SHOW_EXTRA_PROVIDERS = true` when ready to expose Strava & Health Connect in release builds.
+  - Complete **Live Run Tracking** (`docs/LIVE_TRACKING_PLAN.md` — `src/core/recording/`, `recordingStore.ts`, `RunRecorderPlugin.kt`, `RunRecorderService.kt`, FAB on Timeline) — currently in progress.
+  - Enable `SHOW_EXTRA_PROVIDERS = true` / `SHOW_SAMSUNG_HEALTH` when Samsung Partner SDK or Strava requirements are met.
 
 ### B. Optional Auth, Google Sign-In & Athlete Profile
 - **Implemented (`docs/AUTH_PLAN.md`):**
@@ -57,23 +60,26 @@
 
 ### F. Mobile UX, Header & Diagnostics
 - **Implemented:**
+  - **Unified Web & Mobile Shell (`App.tsx`, `mobile.css`):** `MobileShell` now renders on both mobile and desktop/laptop web (centered `720px` column on `>= 769px` viewports).
+  - **Stats Tab Defaults (`StatsTab.tsx`):** Defaults to `All Time` and persists selected period tab across restarts.
   - **Header Share + Account Pill (`HeaderAccountButton.tsx`, `shareApp.ts`):** Share invite button left of Log in / Account across all 5 mobile tabs.
   - **Fixed Close Route Thumbnails (`RouteThumbnail.tsx`, `prefetchTiles.ts`):** Locked to `0.84` close framing; removed unused zoom selector.
   - **BottomSheet & Diagnostics (`BottomSheet.tsx`, `DevDiagnosticsSheet.tsx`):** Nested-scroll fix so scrolling **Recent Events** doesn't dismiss the sheet; Copy & Clear Logs icons with inline confirmation.
 
-### G. Play Store Release Prep
+### G. Play Store Release & Closed Testing
 - **Implemented:**
   - **`.aab` Bundle & Samsung Gating (`package.json`, `featureFlags.ts`):** `npm run android:bundle` builds the signed release `.aab` with `VITE_DISABLE_SAMSUNG_HEALTH=true` (hiding direct Samsung Health SDK connect until Samsung Partner approval), while `android:apk` and `android:release` keep Developer Mode Samsung Health enabled for friends.
-  - **Account & Cloud Data Deletion (`worker/stridelens-api`, `authStore.ts`, `SettingsTab.tsx`, `public/privacy.html`):** Added `DELETE /api/auth/account` (deletes `activities`, `user_profiles`, and `users` rows in D1), **Settings → Delete My Account** confirmation sheet, and `privacy.html#delete-account`.
-  - **Feature Graphic Generator (`scripts/generate-feature-graphic.mjs`):** `npm run playstore:graphic` renders `public/feature-graphic.png` (`1024×500`, 24-bit RGB PNG) from `CONFIG` (headline, subtext, pills, and `docs/screenshots/`).
+  - **Account & Cloud Data Deletion (`worker/stridelens-api`, `authStore.ts`, `SettingsTab.tsx`, `public/privacy.html`):** `DELETE /api/auth/account` deployed to `https://stridelens-api.stridelens.workers.dev`, paired with **Settings → Delete My Account** (with optional local-runs deletion checkbox enabled by default) and `privacy.html#delete-account`.
+  - **Play Store Graphics (`scripts/generate-feature-graphic.mjs`, `scripts/generate-playstore-screenshots.mjs`):** Generated `public/feature-graphic.png` (`1024×500`) and 4 `1080×1920` (9:16) store screenshots in `docs/screenshots/playstore/`.
+  - **Closed Testing Live:** `com.stridelens.app` (**Stride Lens**) approved on Google Play Closed Testing (`v1.0` / `versionCode 1`), `12+` opted-in testers reached, and 14-day countdown active (`stridelens-testers@googlegroups.com`). `versionCode 2` (`1.0.1`) `.aab` & `.apk` built with folder import updates.
 - **Pending:**
-  - Deploy `worker/stridelens-api` (`npx wrangler deploy`) so `DELETE /api/auth/account` is live.
-  - Remove unused `android.permission.health.READ_*` permissions in `AndroidManifest.xml` for v1 (or enable Health Connect and submit Play's declaration).
-  - Once Play Console account verification completes: upload `.aab` + `public/feature-graphic.png` + `public/icon-512.png` + `docs/screenshots/*.jpeg` to **Closed testing** (`12+` testers × `14` continuous days) before applying for Production.
+  - Complete the 14-day Closed Testing window and submit **Apply for production** on Google Play Console.
+  - When releasing Live Run Tracking (`FOREGROUND_SERVICE_LOCATION`), complete Play Console's Foreground Service declaration + demo video.
 
 ---
 
-## 2. Pending Release / Checkpoint Tasks
+## 2. Pending / Next Milestones
 
-1. **Worker & Bundle Release:** Deploy `worker/stridelens-api` (`npx wrangler deploy`), clean up unused Health Connect permissions in `AndroidManifest.xml` (if keeping `SHOW_EXTRA_PROVIDERS = false`), and run `npm run android:bundle` for Play Console + `npm run android:release` for friend APK sharing.
-2. **Future Milestones:** Native Android Google One-Tap (`serverClientId`), ChatGPT App Directory domain verification (`/.well-known/openai-apps-challenge`), `z=1..12` preview tile prefetching, Samsung Health Partner approval, and `SHOW_EXTRA_PROVIDERS = true`.
+1. **Production Access:** Complete 14-day Closed Testing window and apply for Production on Google Play Console.
+2. **Live Run Tracking:** Finish `RecordRunView`, Timeline FAB, and native Android `RunRecorderService` (`docs/LIVE_TRACKING_PLAN.md`).
+3. **Future Enhancements:** Native Android Google One-Tap (`serverClientId`), ChatGPT App Directory domain verification (`/.well-known/openai-apps-challenge`), `z=1..12` preview tile prefetching, Samsung Health Partner approval, and `SHOW_EXTRA_PROVIDERS = true`.

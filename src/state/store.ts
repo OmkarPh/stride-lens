@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { Timeline, Track } from '../core/types';
 import { DEFAULT_LAYOUT, Layout, aspectRatio } from '../core/overlays/schema';
 import { parseGpx, toRawArrays } from '../core/gpx/parse';
+import { sliceRawArrays } from '../core/activity/trim';
 import type { RawArrays } from '../core/track/pipeline';
 import { trackWorker } from '../workers/client';
 import { autoExaggeration, type PlanSettings } from '../core/timeline/build';
@@ -63,6 +64,8 @@ interface State {
   track: Track | null;
   timeline: Timeline | null;
   loadInfo: LoadInfo | null;
+  flyoverSourceArrays: RawArrays | null;
+  flyoverTrimRange: [number, number] | null;
   settings: Settings;
   layout: Layout;
   theme: ThemeChoice;
@@ -77,6 +80,8 @@ interface State {
   setExporting: (e: boolean) => void;
   loadGpx: (name: string, text: string, skipDem?: boolean) => Promise<void>;
   loadRawArrays: (name: string, arrays: RawArrays) => Promise<void>;
+  trimFlyoverRange: (startIdx: number, endIdx: number) => Promise<void>;
+  resetFlyoverTrim: () => Promise<void>;
   unloadTrack: () => void;
   replan: () => Promise<void>;
 }
@@ -96,6 +101,8 @@ export const useStore = create<State>((set, get) => ({
   track: null,
   timeline: null,
   loadInfo: null,
+  flyoverSourceArrays: null,
+  flyoverTrimRange: null,
   settings: DEFAULT_SETTINGS,
   layout: DEFAULT_LAYOUT,
   theme: 'system',
@@ -140,7 +147,9 @@ export const useStore = create<State>((set, get) => ({
     set({ status: 'loading', message: 'Reading track…', fileName: name, playing: false });
     try {
       const raw = parseGpx(name, text);
-      await loadArraysIntoStore(name, toRawArrays(raw), raw.coords.length, set, get, skipDem);
+      const arrays = toRawArrays(raw);
+      set({ flyoverSourceArrays: arrays, flyoverTrimRange: null });
+      await loadArraysIntoStore(name, arrays, raw.coords.length, set, get, skipDem);
     } catch (e) {
       set({ status: get().track ? 'ready' : 'error', message: (e as Error).message });
     }
@@ -150,12 +159,38 @@ export const useStore = create<State>((set, get) => ({
     lastFile = null;
     lastRawArrays = arrays;
     recordAction('track:load_activity', { points: arrays.lon.length });
-    set({ status: 'loading', message: 'Loading activity…', fileName: name, playing: false });
+    set({ status: 'loading', message: 'Loading activity…', fileName: name, playing: false, flyoverSourceArrays: arrays, flyoverTrimRange: null });
     try {
       await loadArraysIntoStore(name, arrays, arrays.lon.length, set, get);
     } catch (e) {
       set({ status: get().track ? 'ready' : 'error', message: (e as Error).message });
     }
+  },
+
+  trimFlyoverRange: async (startIdx, endIdx) => {
+    const src = get().flyoverSourceArrays;
+    if (!src) return;
+    const isFull = startIdx <= 0 && endIdx >= src.lon.length - 1;
+    const target = isFull ? src : sliceRawArrays(src, startIdx, endIdx);
+    lastRawArrays = target;
+    const skipDem = lastFile?.skipDem;
+    set({
+      status: 'loading',
+      message: isFull ? 'Restoring full route…' : 'Applying temporary trim…',
+      playing: false,
+      flyoverTrimRange: isFull ? null : [startIdx, endIdx],
+    });
+    try {
+      await loadArraysIntoStore(src.name, target, target.lon.length, set, get, skipDem);
+    } catch (e) {
+      set({ status: get().track ? 'ready' : 'error', message: (e as Error).message });
+    }
+  },
+
+  resetFlyoverTrim: async () => {
+    const src = get().flyoverSourceArrays;
+    if (!src) return;
+    await get().trimFlyoverRange(0, src.lon.length - 1);
   },
 
   unloadTrack: () => {
@@ -169,6 +204,8 @@ export const useStore = create<State>((set, get) => ({
       track: null,
       timeline: null,
       loadInfo: null,
+      flyoverSourceArrays: null,
+      flyoverTrimRange: null,
       frame: 0,
       playing: false,
     });

@@ -101,6 +101,11 @@ export function UploadTab({ onNavigate, onToast }: Props) {
       }
       return;
     }
+    const isIOSWeb = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+    if (isIOSWeb) {
+      onToast('Folder selection is not supported on iOS — please use Pick .ZIP instead.');
+      return;
+    }
     if (!folderInputRef.current) return;
     folderInputRef.current.value = '';
     folderInputRef.current.click();

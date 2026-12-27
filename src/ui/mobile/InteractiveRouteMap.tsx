@@ -82,7 +82,12 @@ export function InteractiveRouteMap({ points }: Props) {
       if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
     });
 
+    let rafId = 0;
+    let fallbackTimer = 0;
+    let disposed = false;
+
     map.on('load', () => {
+      if (disposed) return;
       const layers = map.getStyle().layers;
       const firstSymbol = layers.find(l => l.type === 'symbol')?.id;
 
@@ -105,7 +110,7 @@ export function InteractiveRouteMap({ points }: Props) {
         data: {
           type: 'Feature',
           properties: {},
-          geometry: { type: 'LineString', coordinates: points },
+          geometry: { type: 'LineString', coordinates: [] },
         },
       });
       map.addLayer({
@@ -122,6 +127,43 @@ export function InteractiveRouteMap({ points }: Props) {
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#FF5A1F', 'line-width': 5 },
       });
+
+      const src = map.getSource('detail-route') as maplibregl.GeoJSONSource | undefined;
+      if (src) {
+        let started = false;
+        const startDrawIn = () => {
+          if (disposed || started) return;
+          started = true;
+          window.clearTimeout(fallbackTimer);
+          if (points.length <= 2) {
+            src.setData({
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'LineString', coordinates: points },
+            });
+            return;
+          }
+          const t0 = performance.now();
+          const DURATION = 2000;
+          const step = (now: number) => {
+            if (disposed) return;
+            const p = Math.min(1, (now - t0) / DURATION);
+            const eased = 1 - Math.pow(1 - p, 3);
+            const count = Math.max(2, Math.round(eased * points.length));
+            src.setData({
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'LineString', coordinates: points.slice(0, count) },
+            });
+            if (p < 1) rafId = requestAnimationFrame(step);
+          };
+          rafId = requestAnimationFrame(step);
+        };
+
+        // Wait until initial map tiles finish loading & rendering (with 1.2s safety fallback)
+        map.once('idle', startDrawIn);
+        fallbackTimer = window.setTimeout(startDrawIn, 1200);
+      }
 
       map.addSource('detail-start', { type: 'geojson', data: pointFeature(points[0]) });
       map.addLayer({
@@ -154,6 +196,9 @@ export function InteractiveRouteMap({ points }: Props) {
     });
 
     return () => {
+      disposed = true;
+      window.clearTimeout(fallbackTimer);
+      if (rafId) cancelAnimationFrame(rafId);
       map.remove();
       mapRef.current = null;
     };

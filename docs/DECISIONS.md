@@ -12,6 +12,8 @@ Index: [D1 Pure frames](#d1) · [D2 Stack](#d2) · [D3 Resampling](#d3) · [D4 E
 [D20 Activity names](#d20) · [D21 Stat definitions](#d21) · [D22 Satellite look](#d22) · [D23 Terrain source](#d23) · [D24 Sky & fog](#d24) ·
 [D25 Camera modes: Cinematic vs Chase](#d25) · [D26 Strava-style overlay layout & auto elevation profile](#d26)
 
+> **App-level, Auth, Sync & Release Decisions:** See [BUILD_PLAN.md](BUILD_PLAN.md), [AUTH_PLAN.md](AUTH_PLAN.md), [MCP_SYNC_PLAN.md](MCP_SYNC_PLAN.md), [PROVIDER_SYNC_PLAN.md](PROVIDER_SYNC_PLAN.md), and [LIVE_TRACKING_PLAN.md](LIVE_TRACKING_PLAN.md).
+
 ---
 
 <a id="d1"></a>

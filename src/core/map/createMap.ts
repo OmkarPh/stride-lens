@@ -4,6 +4,7 @@ import { MAPTERHORN, providerById, type DemChoice } from '../dem/sources';
 
 // Free, key-less tile sources; Esri World Imagery CORS verified so the canvas can be read back for export (D2, D22).
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+export const DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
 export const SATELLITE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 

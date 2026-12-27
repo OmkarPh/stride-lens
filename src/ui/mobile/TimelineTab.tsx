@@ -18,6 +18,7 @@ import { RouteThumbnail } from './RouteThumbnail';
 import { RunCardSheet } from './RunCardSheet';
 import { RunDetailView } from './RunDetailView';
 import { VideoPlayerSheet } from './VideoPlayerSheet';
+import { useRecordingStore } from '../../state/recordingStore';
 
 export type MobileTab = 'timeline' | 'flyover' | 'stats' | 'upload' | 'settings';
 
@@ -1105,6 +1106,28 @@ export function TimelineTab({ onNavigate, onGenerateFlyover, onToast }: Props) {
           Got it
         </button>
       </BottomSheet>
+
+      <RecordFab />
     </>
+  );
+}
+
+function RecordFab() {
+  const status = useRecordingStore(s => s.status);
+  const openRecorder = useRecordingStore(s => s.openRecorder);
+  if (status === 'recording' || status === 'paused') {
+    return null; // Persistent LiveRecordingBanner in MobileShell takes over
+  }
+
+  return (
+    <button
+      type="button"
+      className="m-record-fab"
+      data-testid="record-run-fab"
+      onClick={openRecorder}
+    >
+      <span className="m-record-fab-dot" aria-hidden="true" />
+      <span>Record Run</span>
+    </button>
   );
 }

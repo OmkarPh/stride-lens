@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import type { RawArrays } from '../core/track/pipeline';
 import { markDuplicates } from '../core/activity/dedup';
+import { buildTrimmedStoredActivity, sliceRawArrays } from '../core/activity/trim';
 import { enrichActivityAnalytics } from '../core/activity/cloudSummary';
 import {
   computeBestEffortsFromStreams,
@@ -143,6 +144,7 @@ interface ActivitiesState {
   dismissGarminKeyAlert: () => void;
   dismissSamsungSyncAlert: () => void;
   renameActivity: (id: string, name: string) => Promise<void>;
+  trimActivity: (id: string, startIdx: number, endIdx: number) => Promise<StoredActivity | null>;
   removeActivity: (id: string) => Promise<void>;
   clearAllActivities: () => Promise<void>;
   setActiveActivityId: (id: string | null) => void;
@@ -500,6 +502,30 @@ export const useActivitiesStore = create<ActivitiesState>((set, get) => ({
       const updated = next.find(a => a.id === id);
       if (updated) void pushToCloud([updated]).catch(() => {});
     }
+  },
+
+  trimActivity: async (id, startIdx, endIdx) => {
+    const existing = get().activities.find(a => a.id === id);
+    if (!existing) return null;
+    const rawSer = await idbGet<SerializedRawArrays>(`${STREAMS_PREFIX}${id}`).catch(() => undefined);
+    if (!rawSer) return null;
+    const raw = deserializeRawArrays(rawSer);
+    const trimmedRaw = sliceRawArrays(raw, startIdx, endIdx);
+    const updated = enrichActivityAnalytics(
+      buildTrimmedStoredActivity(existing, trimmedRaw),
+      trimmedRaw,
+      get().hrZoneConfig,
+    );
+    const next = get().activities.map(a => (a.id === id ? updated : a));
+    set({ activities: next });
+    await Promise.all([
+      idbSet(ACTIVITIES_KEY, next).catch(() => {}),
+      idbSet(`${STREAMS_PREFIX}${id}`, serializeRawArrays(trimmedRaw)).catch(() => {}),
+    ]);
+    if (isCloudSyncConfigured()) {
+      void pushToCloud([updated]).catch(() => {});
+    }
+    return updated;
   },
 
   removeActivity: async (id) => {

@@ -22,6 +22,7 @@ import { useBackHandler } from './backHandler';
 import { BottomSheet } from './BottomSheet';
 import { InteractiveRouteMap } from './InteractiveRouteMap';
 import { RunCardSheet } from './RunCardSheet';
+import { TrimActivitySheet } from './TrimActivitySheet';
 
 interface Props {
   activity: StoredActivity;
@@ -121,6 +122,7 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
   const units = useStore(s => s.layout.units);
   const loadActivityStreams = useActivitiesStore(s => s.loadActivityStreams);
   const renameActivity = useActivitiesStore(s => s.renameActivity);
+  const trimActivity = useActivitiesStore(s => s.trimActivity);
   const hrZoneConfig = useActivitiesStore(s => s.hrZoneConfig);
   const prBadges = useMemo(
     () => computeActivityPrBadges(activities).get(activity.id) ?? [],
@@ -133,6 +135,8 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
   const [shareCardOpen, setShareCardOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<RunExportFormat | null>(null);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [trimBusy, setTrimBusy] = useState(false);
 
   useEffect(() => {
     setEditText(activity.name);
@@ -290,6 +294,25 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
                   <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                 </svg>
               </button>
+              {streams && streams.lon.length >= 2 && (
+                <button
+                  type="button"
+                  className="m-btn-outline"
+                  data-testid="run-detail-trim-btn"
+                  aria-label="Trim run"
+                  title="Trim start or end of run"
+                  style={{ width: 44, flexShrink: 0, padding: 0, height: 44, justifyContent: 'center' }}
+                  onClick={() => setTrimOpen(true)}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <circle cx="6" cy="6" r="3" />
+                    <circle cx="6" cy="18" r="3" />
+                    <line x1="20" y1="4" x2="8.12" y2="15.88" />
+                    <line x1="14.47" y1="14.48" x2="20" y2="20" />
+                    <line x1="8.12" y1="8.12" x2="12" y2="12" />
+                  </svg>
+                </button>
+              )}
               <button
                 type="button"
                 className="m-btn-outline"
@@ -680,6 +703,33 @@ export function RunDetailView({ activity, backLabel = 'Timeline', onBack, onGene
           Cancel
         </button>
       </BottomSheet>
+      <TrimActivitySheet
+        open={trimOpen}
+        onClose={() => !trimBusy && setTrimOpen(false)}
+        arrays={streams}
+        title="Trim Saved Run"
+        subtitle="Crop the start or end of this run. Distance, pace, splits, and GPS route will be recalculated and saved."
+        confirmLabel="Save Trimmed Run"
+        busy={trimBusy}
+        onConfirm={async (startIdx, endIdx) => {
+          setTrimBusy(true);
+          try {
+            const updated = await trimActivity(activity.id, startIdx, endIdx);
+            if (updated) {
+              const refreshed = await loadActivityStreams(activity.id);
+              setStreams(refreshed);
+              setTrimOpen(false);
+              onToast?.('Run trimmed and stats updated.');
+            } else {
+              onToast?.('Could not trim this run.');
+            }
+          } catch (err) {
+            onToast?.(err instanceof Error ? err.message : 'Failed to trim run.');
+          } finally {
+            setTrimBusy(false);
+          }
+        }}
+      />
     </>
   );
 }
