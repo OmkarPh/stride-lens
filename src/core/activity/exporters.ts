@@ -340,3 +340,46 @@ export async function exportAndSaveRun(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { fileName };
 }
+
+/**
+ * Share a run's GPX file via Android's native share sheet (Strava, etc.) or Web Share / download.
+ */
+export async function shareRunToStrava(
+  activity: StoredActivity,
+  raw: RawArrays,
+): Promise<{ fileName: string; shared: boolean }> {
+  const fileName = sanitizeExportFilename(activity.name || raw.name, activity.startTime, 'gpx');
+  const gpxText = encodeRunGpx(activity, raw);
+  const bytes = new TextEncoder().encode(gpxText);
+  const mimeType = 'application/gpx+xml';
+
+  const nativeBridge = (window as unknown as {
+    StrideLensNative?: { shareFile?: (name: string, mime: string, title: string, b64: string) => string };
+  }).StrideLensNative;
+
+  if (Capacitor.isNativePlatform() && nativeBridge?.shareFile) {
+    const rawRes = nativeBridge.shareFile(fileName, mimeType, activity.name || 'Stride Lens Run', uint8ToBase64(bytes));
+    const parsed = JSON.parse(rawRes || '{}') as { ok?: boolean; error?: string };
+    if (!parsed.ok) {
+      throw new Error(parsed.error || `Failed to share ${fileName}`);
+    }
+    return { fileName, shared: true };
+  }
+
+  const file = new File([bytes.buffer as ArrayBuffer], fileName, { type: mimeType });
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ title: activity.name || 'Stride Lens Run', files: [file] });
+    return { fileName, shared: true };
+  }
+
+  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { fileName, shared: false };
+}

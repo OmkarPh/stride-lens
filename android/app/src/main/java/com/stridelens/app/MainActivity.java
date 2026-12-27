@@ -81,6 +81,11 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @JavascriptInterface
+                public String shareFile(String fileName, String mimeType, String title, String base64Data) {
+                    return launchMediaShare(fileName, mimeType, "Share to Strava or App", title, base64Data);
+                }
+
+                @JavascriptInterface
                 public void setKeepScreenOn(boolean keepOn) {
                     runOnUiThread(() -> {
                         if (keepOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

@@ -5,6 +5,7 @@ import { SATELLITE_URL, STYLE_URL } from '../../core/map/createMap';
 import { getGoogleDarkStyle } from '../../core/map/darkStyle';
 import { isNativeRunRecorderAvailable } from '../../core/recording/nativeRecorder';
 import { defaultRunTitle } from '../../core/recording/runRecorder';
+import { shareRunToStrava } from '../../core/activity/exporters';
 import { prewarmSurroundingTiles } from '../../core/recording/tileWarmup';
 import type { ActivitySport, StoredActivity } from '../../core/activity/types';
 import { distUnit, eleUnit, formatDistanceValue, formatElevationValue, formatPaceFromSecPerKm, paceUnit } from '../../core/util/units';
@@ -145,6 +146,7 @@ export function RecordRunView({ onGenerateFlyover, onToast }: Props) {
   const requestGpsEnable = useRecordingStore(s => s.requestGpsEnable);
 
   const addActivities = useActivitiesStore(s => s.addActivities);
+  const loadActivityStreams = useActivitiesStore(s => s.loadActivityStreams);
   const renameActivity = useActivitiesStore(s => s.renameActivity);
   const removeActivity = useActivitiesStore(s => s.removeActivity);
   const units = useStore(s => s.layout.units);
@@ -164,6 +166,7 @@ export function RecordRunView({ onGenerateFlyover, onToast }: Props) {
   const [followMode, setFollowMode] = useState(true);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [savedActivity, setSavedActivity] = useState<StoredActivity | null>(null);
+  const [stravaShareBusy, setStravaShareBusy] = useState(false);
   const [discardSheetOpen, setDiscardSheetOpen] = useState(false);
   const [runTitle, setRunTitle] = useState('');
   const [visualMinimized, setVisualMinimized] = useState(true);
@@ -740,16 +743,16 @@ export function RecordRunView({ onGenerateFlyover, onToast }: Props) {
               <span style={{ fontSize: 11, fontWeight: 700, color: '#2ed47a' }}>Saved to Timeline</span>
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
                 Activity Title (auto-saves on edit)
               </label>
               <input
                 type="text"
-                className="m-input"
+                className="m-finish-title-input"
                 value={runTitle}
                 onChange={e => setRunTitle(e.target.value)}
                 onBlur={handleTitleBlur}
-                style={{ width: '100%' }}
+                placeholder="Name your run…"
               />
             </div>
 
@@ -784,6 +787,38 @@ export function RecordRunView({ onGenerateFlyover, onToast }: Props) {
             >
               <span>Share / Launch 3D Flyover</span>
               <span>🎬</span>
+            </button>
+
+            <button
+              type="button"
+              className="m-btn-outline"
+              disabled={stravaShareBusy}
+              style={{ width: '100%', height: 42, borderColor: 'rgba(252, 76, 2, 0.5)', color: '#fc4c02' }}
+              onClick={async () => {
+                handleTitleBlur();
+                const act = { ...savedActivity, name: runTitle.trim() || savedActivity.name };
+                setStravaShareBusy(true);
+                try {
+                  const raw = await loadActivityStreams(act.id);
+                  if (!raw || raw.lat.length < 2) {
+                    onToast('No GPS stream available to share.');
+                    return;
+                  }
+                  const res = await shareRunToStrava(act, raw);
+                  if (!res.shared) {
+                    onToast(`Downloaded ${res.fileName} — upload it to Strava.`);
+                  }
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : 'Could not share to Strava.');
+                } finally {
+                  setStravaShareBusy(false);
+                }
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
+              </svg>
+              <span>{stravaShareBusy ? 'Preparing GPX…' : 'Share to Strava (.gpx)'}</span>
             </button>
             <button
               type="button"

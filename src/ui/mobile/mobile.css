@@ -593,6 +593,25 @@
   outline: none;
 }
 
+.m-finish-title-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 700;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.m-finish-title-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(255, 90, 31, 0.18);
+}
+
 .m-run-title-save {
   flex-shrink: 0;
   width: 34px;
