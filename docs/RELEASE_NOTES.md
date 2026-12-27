@@ -1,7 +1,6 @@
 # Stride Lens — Play Store Release Notes
 
 ## Release 1 — v1.0.0 (`versionCode 1`) · Initial Closed Testing Launch
-*(Already live on Closed Testing)*
 
 ### What's New (Play Store "What's new" copy)
 ```text
@@ -15,7 +14,6 @@
 ---
 
 ## Release 2 — v1.0.1 (`versionCode 2`) · Samsung Health Folder Import & Import UX
-*(Saved AAB/APK — release next)*
 
 ### What's New (Play Store "What's new" copy)
 ```text
@@ -28,7 +26,6 @@
 ---
 
 ## Release 3 — v1.0.2 (`versionCode 3`) · Live Run Tracking, Activity Trimming & UI Polish
-*(Current build — release 2–3 days after v1.0.1)*
 
 ### What's New (Play Store "What's new" copy)
 ```text

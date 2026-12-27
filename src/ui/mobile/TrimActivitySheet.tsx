@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RawArrays } from '../../core/track/pipeline';
 import { computeCumulativeDistances } from '../../core/activity/trim';
 import { distUnit, formatDistanceValue, formatPaceFromSecPerKm, paceUnit } from '../../core/util/units';
@@ -45,6 +45,8 @@ export function TrimActivitySheet({
 
   const [startIdx, setStartIdx] = useState(0);
   const [endIdx, setEndIdx] = useState(Math.max(1, n - 1));
+  const [draggingHandle, setDraggingHandle] = useState<'start' | 'end' | null>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open || n < 2) return;
@@ -131,10 +133,58 @@ export function TrimActivitySheet({
   const avgPaceSec = keptDistM > 50 && keptSec > 0 ? Math.round(keptSec / (keptDistM / 1000)) : 0;
   const isModified = startIdx > 0 || endIdx < n - 1;
 
+  const maxIdx = Math.max(1, n - 1);
+  const startPct = (startIdx / maxIdx) * 100;
+  const endPct = (endIdx / maxIdx) * 100;
+  const nudgeStep = Math.max(1, Math.round(n / 150));
+
+  const idxFromClientX = (clientX: number): number => {
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return 0;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return Math.round(ratio * maxIdx);
+  };
+
+  const applyHandleIdx = (handle: 'start' | 'end', rawIdx: number) => {
+    if (handle === 'start') {
+      setStartIdx(Math.max(0, Math.min(rawIdx, endIdx - 1)));
+    } else {
+      setEndIdx(Math.min(maxIdx, Math.max(rawIdx, startIdx + 1)));
+    }
+  };
+
+  const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const rawIdx = idxFromClientX(e.clientX);
+    const distToStart = Math.abs(rawIdx - startIdx);
+    const distToEnd = Math.abs(rawIdx - endIdx);
+    const handle: 'start' | 'end' =
+      distToStart < distToEnd || (distToStart === distToEnd && rawIdx < startIdx) ? 'start' : 'end';
+    setDraggingHandle(handle);
+    applyHandleIdx(handle, rawIdx);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleTrackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingHandle) return;
+    applyHandleIdx(draggingHandle, idxFromClientX(e.clientX));
+  };
+
+  const handleTrackPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingHandle) return;
+    setDraggingHandle(null);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
   return (
-    <BottomSheet open={open} onClose={onClose}>
+    <BottomSheet open={open} onClose={onClose} disableDrag>
       <div className="m-trim-sheet">
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{title}</h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{title}</h3>
+          <button type="button" className="m-icon-btn" onClick={onClose} aria-label="Close">✕</button>
+        </div>
         <p className="m-trim-sub">{subtitle}</p>
 
         {previewSvg && (
@@ -177,35 +227,92 @@ export function TrimActivitySheet({
           </div>
         </div>
 
-        <div className="m-trim-sliders">
-          <div className="m-trim-slider-row">
-            <div className="m-trim-slider-head">
-              <span className="m-trim-dot start">Start</span>
-              <strong>{formatDistanceValue(startDistM, units)} {distUnit(units)}</strong>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, endIdx - 1)}
-              value={startIdx}
-              onChange={e => setStartIdx(Math.min(Number(e.target.value), endIdx - 1))}
-              aria-label="Trim start point"
+        <div className="m-trim-dual-wrap">
+          <div
+            ref={trackRef}
+            className="m-trim-dual-track"
+            onPointerDown={handleTrackPointerDown}
+            onPointerMove={handleTrackPointerMove}
+            onPointerUp={handleTrackPointerUp}
+            onPointerCancel={handleTrackPointerUp}
+            role="group"
+            aria-label="Trim start and end range"
+          >
+            <div className="m-trim-rail" />
+            <div
+              className="m-trim-rail-fill"
+              style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
+            />
+            <button
+              type="button"
+              className={`m-trim-thumb start${draggingHandle === 'start' ? ' dragging' : ''}`}
+              style={{ left: `${startPct}%` }}
+              onPointerDown={e => {
+                e.stopPropagation();
+                e.preventDefault();
+                setDraggingHandle('start');
+                trackRef.current?.setPointerCapture(e.pointerId);
+              }}
+              aria-label="Trim start handle"
+            />
+            <button
+              type="button"
+              className={`m-trim-thumb end${draggingHandle === 'end' ? ' dragging' : ''}`}
+              style={{ left: `${endPct}%` }}
+              onPointerDown={e => {
+                e.stopPropagation();
+                e.preventDefault();
+                setDraggingHandle('end');
+                trackRef.current?.setPointerCapture(e.pointerId);
+              }}
+              aria-label="Trim end handle"
             />
           </div>
 
-          <div className="m-trim-slider-row">
-            <div className="m-trim-slider-head">
-              <span className="m-trim-dot end">End</span>
-              <strong>{formatDistanceValue(endDistM, units)} {distUnit(units)}</strong>
+          <div className="m-trim-endpoints">
+            <div className="m-trim-endpoint">
+              <span className="m-trim-dot start">
+                Start · {formatDistanceValue(startDistM, units)} {distUnit(units)}
+              </span>
+              <div className="m-trim-nudge-group">
+                <button
+                  type="button"
+                  className="m-trim-nudge-btn"
+                  disabled={startIdx <= 0}
+                  onClick={() => applyHandleIdx('start', startIdx - nudgeStep)}
+                  aria-label="Move start earlier"
+                >−</button>
+                <button
+                  type="button"
+                  className="m-trim-nudge-btn"
+                  disabled={startIdx >= endIdx - 1}
+                  onClick={() => applyHandleIdx('start', startIdx + nudgeStep)}
+                  aria-label="Move start later"
+                >+</button>
+              </div>
             </div>
-            <input
-              type="range"
-              min={Math.min(n - 1, startIdx + 1)}
-              max={n - 1}
-              value={endIdx}
-              onChange={e => setEndIdx(Math.max(Number(e.target.value), startIdx + 1))}
-              aria-label="Trim end point"
-            />
+
+            <div className="m-trim-endpoint" style={{ alignItems: 'flex-end' }}>
+              <span className="m-trim-dot end">
+                End · {formatDistanceValue(endDistM, units)} {distUnit(units)}
+              </span>
+              <div className="m-trim-nudge-group">
+                <button
+                  type="button"
+                  className="m-trim-nudge-btn"
+                  disabled={endIdx <= startIdx + 1}
+                  onClick={() => applyHandleIdx('end', endIdx - nudgeStep)}
+                  aria-label="Move end earlier"
+                >−</button>
+                <button
+                  type="button"
+                  className="m-trim-nudge-btn"
+                  disabled={endIdx >= maxIdx}
+                  onClick={() => applyHandleIdx('end', endIdx + nudgeStep)}
+                  aria-label="Move end later"
+                >+</button>
+              </div>
+            </div>
           </div>
         </div>
 
